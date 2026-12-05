@@ -74,7 +74,8 @@ echo "=== Post-build: ramoops merged into ${BASE_DTB} ==="
 rm -rf "${TARGET_DIR:?}/boot"
 
 # Per-commit LOCALVERSION leaves one modules dir per old build; keep the live one.
-KREL="$(cat "${BUILD_DIR}"/linux-[0-9]*/include/config/kernel.release 2>/dev/null || true)"
+KVER="$(sed -n 's/^BR2_LINUX_KERNEL_VERSION="\(.*\)"$/\1/p' "${BR2_CONFIG}")"
+KREL="$(cat "${BUILD_DIR}/linux-${KVER}/include/config/kernel.release" 2>/dev/null || true)"
 if [ -z "${KREL}" ] || [ ! -d "${TARGET_DIR}/lib/modules/${KREL}" ]; then
     echo "post-build: kernel modules for '${KREL}' not found in target" >&2
     exit 1

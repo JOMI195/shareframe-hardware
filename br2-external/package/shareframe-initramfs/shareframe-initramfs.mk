@@ -17,9 +17,9 @@ define SHAREFRAME_INITRAMFS_BUILD_CMDS
 endef
 
 define SHAREFRAME_INITRAMFS_INSTALL_IMAGES_CMDS
-	GEN_INIT_CPIO=$$(ls $(BUILD_DIR)/linux-*/usr/gen_init_cpio 2>/dev/null | head -1); \
-	if [ -z "$$GEN_INIT_CPIO" ]; then \
-		echo "shareframe-initramfs: gen_init_cpio not found under $(BUILD_DIR)/linux-*/usr/"; \
+	GEN_INIT_CPIO=$(LINUX_DIR)/usr/gen_init_cpio; \
+	if [ ! -x "$$GEN_INIT_CPIO" ]; then \
+		echo "shareframe-initramfs: $$GEN_INIT_CPIO not found"; \
 		exit 1; \
 	fi; \
 	if ! file $(TARGET_DIR)/bin/busybox | grep -q 'statically linked'; then \

@@ -4,8 +4,10 @@ load ../support/common
 
 setup() {
 	host_setup
-	LINUX="$(ls -d "$SRC"/build/buildroot/output/build/linux-[0-9]* 2>/dev/null | head -1)"
-	if [ -z "$LINUX" ]; then
+	local ver
+	ver="$(sed -n 's/^BR2_LINUX_KERNEL_CUSTOM_VERSION_VALUE="\(.*\)"$/\1/p' "$SRC"/br2-external/configs/buildroot-rpi0w.conf)"
+	LINUX="$SRC/build/buildroot/output/build/linux-$ver"
+	if [ -z "$ver" ] || [ ! -d "$LINUX" ]; then
 		[ "${STRICT:-0}" = 1 ] && fail "no kernel tree under build/buildroot"
 		skip "no Buildroot kernel tree"
 	fi
