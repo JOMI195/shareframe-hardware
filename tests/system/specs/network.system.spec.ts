@@ -1,6 +1,6 @@
 import { codeOn, onBoard, showsApSetup, showsDefault, showsImage, waitForPanel } from '@board/board';
 import { card, signIn } from '@board/fixtures';
-import { expect, noNetworkNextBoot, rebootCleanly, resetWorld, test, waitForWifi, wifiMode, world } from '../support/sim';
+import { expect, noNetworkNextBoot, noNightMode, rebootCleanly, resetWorld, test, waitForWifi, wifiMode, world } from '../support/sim';
 
 // Every step runs on the real Wi-Fi stack, so the waits are the board's own timers:
 // 45 s to associate before the hotspot, 30 s between link checks.
@@ -105,7 +105,8 @@ test('a changed router password is named as such and fixed by saving the network
   await waitForWifi(request, { mode: 'connected', ssid: 'home', internet: true });
 });
 
-test('without internet the frame stays on its network and catches up once it is back', async ({ request, server }) => {
+test('without internet the frame stays on its network and catches up once it is back', async ({ board, request, server }) => {
+  await noNightMode(board);
   await server.waitForFrame();
   const tokens = (await server.state()).tokenRequests;
 

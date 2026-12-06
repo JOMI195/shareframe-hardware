@@ -18,6 +18,11 @@ export const test = base.extend<{ server: FakeServer; board: BoardApi }>({
 
 export { expect };
 
+/** A freshly migrated database holds the panel from 1 to 6, so a picture sent at night would never show. */
+export async function noNightMode(board: BoardApi) {
+  await board.post('/api/frame/slideshow/night-mode', { enabled: false, start_hour: 1, end_hour: 6, interval_seconds: 3600, style: 'hold' });
+}
+
 // Harness state of tests/system/sim.sh, mounted into the runner.
 const SIM_RUN = process.env.SIM_RUN_DIR ?? '/simrun';
 
