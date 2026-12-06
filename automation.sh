@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 set -xe
 
-BUILDROOT_VERSION="2026.02.2"
+BUILDROOT_VERSION="2026.11"
 BUILDROOT_BASE_URL="https://buildroot.org/downloads/"
 
-TOOLCHAIN_NAME="armv6-eabihf--musl--bleeding-edge-2025.08-1"
+TOOLCHAIN_NAME="armv6-eabihf--musl--bleeding-edge-2026.08-1"
 TOOLCHAIN_BASE_URL="https://toolchains.bootlin.com/downloads/releases/toolchains/armv6-eabihf/tarballs/"
 
 PI4B="${PI4B:-base@shareframe-base}"
@@ -54,9 +54,16 @@ function prepare_src() {
     local sig_uri="$2"
     local src_dir="$3"
     local marker="${4:-Makefile}"
+    local want="${5:-$src_uri}"
+    local stamp="$src_dir/.shareframe-source"
 
     local download_dir
     download_dir="$(dirname "$src_dir")"
+
+    if [ -f "$src_dir/$marker" ] && [ "$(cat "$stamp" 2>/dev/null)" != "$want" ]; then
+        echo "prepare_src: $src_dir was not made from '$want'; rm -rf '$src_dir' (full rebuild) and build again" >&2
+        return 1
+    fi
 
     if [ ! -f "$src_dir/$marker" ]; then
         mkdir -p "$src_dir"
@@ -80,6 +87,7 @@ function prepare_src() {
         esac
 
         tar -C "$src_dir" --strip-components=1 -xavf "$tarball" || { rm -Rf "$src_dir"; return 1; }
+        echo "$want" > "$stamp"
     fi
 }
 
@@ -205,10 +213,13 @@ function buildroot() {
     local sig_uri="$BUILDROOT_BASE_URL/buildroot-$BUILDROOT_VERSION.tar.gz.sign"
     local src_dir="${SHAREFRAME_BR_DIR:-build/buildroot}"
 
+    # The output is built with the toolchain, so a new toolchain needs a fresh tree too.
     prepare_src \
       "$src_uri" \
       "$sig_uri" \
-      "$src_dir"
+      "$src_dir" \
+      Makefile \
+      "$src_uri $TOOLCHAIN_NAME"
 
     echo "=== Configure Buildroot ==="
     make -C "$src_dir" \
