@@ -73,8 +73,17 @@ echo "=== Post-build: ramoops merged into ${BASE_DTB} ==="
 # Buildroot never cleans output/target; the kernel ships in boot.tar, not /boot.
 rm -rf "${TARGET_DIR:?}/boot"
 
+# Installed with packages we need, never run: only sftp-server is wanted from OpenSSH.
+rm -f "${TARGET_DIR}"/usr/sbin/sshd "${TARGET_DIR}"/usr/libexec/sshd-session "${TARGET_DIR}"/usr/libexec/sshd-auth \
+    "${TARGET_DIR}"/etc/ssh/moduli "${TARGET_DIR}"/etc/ssh/sshd_config "${TARGET_DIR}"/etc/ssh/ssh_config \
+    "${TARGET_DIR}"/usr/bin/gapplication "${TARGET_DIR}"/usr/bin/gdbus "${TARGET_DIR}"/usr/bin/gio \
+    "${TARGET_DIR}"/usr/bin/gio-querymodules "${TARGET_DIR}"/usr/bin/gresource "${TARGET_DIR}"/usr/bin/gsettings \
+    "${TARGET_DIR}"/usr/bin/gi-compile-repository "${TARGET_DIR}"/usr/bin/gi-decompile-typelib \
+    "${TARGET_DIR}"/usr/bin/gi-inspect-typelib "${TARGET_DIR}"/usr/bin/lastlog2 "${TARGET_DIR}"/lib/liblastlog2.so* "${TARGET_DIR}"/usr/lib/liblastlog2.so
+
 # Per-commit LOCALVERSION leaves one modules dir per old build; keep the live one.
-KREL="$(cat "${BUILD_DIR}"/linux-[0-9]*/include/config/kernel.release 2>/dev/null || true)"
+KVER="$(sed -n 's/^BR2_LINUX_KERNEL_VERSION="\(.*\)"$/\1/p' "${BR2_CONFIG}")"
+KREL="$(cat "${BUILD_DIR}/linux-${KVER}/include/config/kernel.release" 2>/dev/null || true)"
 if [ -z "${KREL}" ] || [ ! -d "${TARGET_DIR}/lib/modules/${KREL}" ]; then
     echo "post-build: kernel modules for '${KREL}' not found in target" >&2
     exit 1

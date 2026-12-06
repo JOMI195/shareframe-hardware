@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 set -xe
 
-BUILDROOT_VERSION="2026.02.2"
+BUILDROOT_VERSION="2026.11"
 BUILDROOT_BASE_URL="https://buildroot.org/downloads/"
 
-TOOLCHAIN_NAME="armv6-eabihf--musl--bleeding-edge-2025.08-1"
+TOOLCHAIN_NAME="armv6-eabihf--musl--bleeding-edge-2026.08-1"
+# Bootlin does not sign its toolchains; pinned so the server cannot swap the tarball.
+TOOLCHAIN_SHA256="d2836b44d850f1fd31f3b2da7c140f5a8a4ff46f265ed8b4e8c966f92867e819"
 TOOLCHAIN_BASE_URL="https://toolchains.bootlin.com/downloads/releases/toolchains/armv6-eabihf/tarballs/"
 
 PI4B="${PI4B:-base@shareframe-base}"
@@ -54,24 +56,31 @@ function prepare_src() {
     local sig_uri="$2"
     local src_dir="$3"
     local marker="${4:-Makefile}"
+    local want="${5:-$src_uri}"
+    local stamp="$src_dir/.shareframe-source"
 
     local download_dir
     download_dir="$(dirname "$src_dir")"
+
+    if [ -f "$src_dir/$marker" ] && [ "$(cat "$stamp" 2>/dev/null)" != "$want" ]; then
+        echo "prepare_src: $src_dir was not made from '$want'; rm -rf '$src_dir' (full rebuild) and build again" >&2
+        return 1
+    fi
 
     if [ ! -f "$src_dir/$marker" ]; then
         mkdir -p "$src_dir"
         local tarball sigfile
 
         tarball="$(get_uri_prefetch "$src_uri" "$download_dir")"
-        sigfile="$(get_uri_prefetch "$sig_uri" "$download_dir")"
 
         case "$sig_uri" in
+            sha256:*)
+                echo "${sig_uri#sha256:}  $tarball" | sha256sum -c -
+                ;;
             *.sign)
+                sigfile="$(get_uri_prefetch "$sig_uri" "$download_dir")"
                 gpg_verify_fetch "$sigfile"
                 ( cd "$download_dir" && grep '^SHA256' "$(basename "$sigfile")" | awk '{print $2 "  " $3}' | sha256sum -c - )
-                ;;
-            *.sha256)
-                ( cd "$download_dir" && sha256sum -c "$(basename "$sigfile")" )
                 ;;
             *)
                 echo "prepare_src: unknown sig format: $sig_uri" >&2
@@ -80,6 +89,7 @@ function prepare_src() {
         esac
 
         tar -C "$src_dir" --strip-components=1 -xavf "$tarball" || { rm -Rf "$src_dir"; return 1; }
+        echo "$want" > "$stamp"
     fi
 }
 
@@ -95,14 +105,12 @@ function localversion_fragment() {
 
 function toolchain() {
     echo "=== Download, verify, extract toolchain ==="
-    local src_uri="$TOOLCHAIN_BASE_URL/$TOOLCHAIN_NAME.tar.xz"
-    local sig_uri="$TOOLCHAIN_BASE_URL/$TOOLCHAIN_NAME.sha256"
     local src_dir="build/toolchain"
     local marker="bin/arm-buildroot-linux-musleabihf-gcc"
 
     prepare_src \
       "$TOOLCHAIN_BASE_URL/$TOOLCHAIN_NAME.tar.xz" \
-      "$TOOLCHAIN_BASE_URL/$TOOLCHAIN_NAME.sha256" \
+      "sha256:$TOOLCHAIN_SHA256" \
       "$src_dir" \
       "$marker"
 }
@@ -205,10 +213,13 @@ function buildroot() {
     local sig_uri="$BUILDROOT_BASE_URL/buildroot-$BUILDROOT_VERSION.tar.gz.sign"
     local src_dir="${SHAREFRAME_BR_DIR:-build/buildroot}"
 
+    # The output is built with the toolchain, so a new toolchain needs a fresh tree too.
     prepare_src \
       "$src_uri" \
       "$sig_uri" \
-      "$src_dir"
+      "$src_dir" \
+      Makefile \
+      "$src_uri $TOOLCHAIN_NAME"
 
     echo "=== Configure Buildroot ==="
     make -C "$src_dir" \
@@ -379,7 +390,7 @@ function clean() {
     if [ "$mode" = "toolchain" ]; then
         echo "=== Remove toolchain ==="
         rm -rf "build/toolchain"
-        rm -f "build/$TOOLCHAIN_NAME.tar.xz" "build/$TOOLCHAIN_NAME.sha256"
+        rm -f "build/$TOOLCHAIN_NAME.tar.xz"
     fi
 
     rm -rf artifacts/ build/buildroot/output/
