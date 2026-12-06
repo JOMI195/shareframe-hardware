@@ -3,6 +3,9 @@
 # CONFIG_FB is not set
 # CONFIG_SOUND is not set
 # CONFIG_BCM2835_VCHIQ is not set
+# Camera/TV/DVB; the defconfig's camera also forces VCHIQ back on.
+# CONFIG_MEDIA_SUPPORT is not set
+# CONFIG_USB_G_SERIAL is not set
 # CONFIG_BT is not set
 
 # --- Pi Zero W braucht: Serial-Konsole (ttyAMA0) ---
