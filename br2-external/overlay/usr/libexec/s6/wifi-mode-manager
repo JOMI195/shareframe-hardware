@@ -28,8 +28,10 @@ WPA_CONF="${WPA_CONF:-/data/wifi/wpa_supplicant.conf}"
 CONSOLE="${CONSOLE:-/dev/console}"
 LOGGER="${LOGGER:-logger}"
 STACK_RESTART="${STACK_RESTART:-/usr/libexec/s6/wifi-stack-restart}"
+DRIVER_RELOAD="${DRIVER_RELOAD:-/usr/libexec/s6/load-brcmfmac}"
 
 ASSOC_TIMEOUT="${ASSOC_TIMEOUT:-45}"       # T1: wait for *association* before falling back to AP
+KICK_EVERY="${KICK_EVERY:-12}"             # within T1: seconds between join retries (past wpa_supplicant's 10s ignore)
 DHCP_GRACE="${DHCP_GRACE:-70}"             # after assoc on a network that leased since boot: best-effort wait for an IP (no AP fallback)
 NO_ADDR_TIMEOUT="${NO_ADDR_TIMEOUT:-300}"  # after assoc with no lease since boot: wait for an IP before falling back to AP
 MONITOR_INTERVAL="${MONITOR_INTERVAL:-30}" # connected: ping / association check cadence
@@ -38,11 +40,15 @@ AP_RETRY_EVERY="${AP_RETRY_EVERY:-180}"    # ap: seconds between automatic stati
 DROP_LIMIT="${DROP_LIMIT:-3}"              # connected: failed assoc checks before re-evaluating
 WEDGE_BASE="${WEDGE_BASE:-4}"              # connected: no-internet checks before re-associating
 WEDGE_MAX="${WEDGE_MAX:-20}"               # connected: cap on the wedged-link backoff threshold
+DRIVER_RELOAD_AFTER="${DRIVER_RELOAD_AFTER:-3}" # ap: failed station attempts before a periodic retry reloads the driver
 
 # Unix time of the last station attempt that fell back to AP; 0 = none since connecting.
 LAST_FAILED_AT=0
 # Why it fell back: no_networks, wrong_password, not_found, not_joined or no_address.
 LAST_FAILED_REASON=
+# Station attempts that fell back since the last connection or driver reload.
+FAILED_COUNT=0
+RELOAD_DRIVER=0
 
 log() {
 	echo "wifi-mode-manager: $*" > "$CONSOLE"
@@ -99,14 +105,17 @@ write_scan() {
 	} > "$SCAN_FILE.tmp" && mv -f "$SCAN_FILE.tmp" "$SCAN_FILE"
 }
 
-# A saved network among the ones the radio sees, compared as wpa_cli prints both.
-saved_in_reach() {
+# The strongest signal of a saved network among the ones the radio sees, compared as wpa_cli
+# prints both; empty when none is in reach.
+saved_signal() {
 	{ wpa_cli -i "$IFACE" list_networks; echo --; wpa_cli -i "$IFACE" scan_results; } 2>/dev/null | awk -F'\t' '
 		$0 == "--" { scan = 1; next }
 		!scan && NF > 1 { saved[$2] = 1 }
-		scan && NF > 4 && ($5 in saved) { found = 1 }
-		END { exit !found }'
+		scan && NF > 4 && ($5 in saved) && (best == "" || $3 + 0 > best) { best = $3 + 0 }
+		END { if (best != "") print best }'
 }
+
+saved_in_reach() { [ -n "$(saved_signal)" ]; }
 
 # Why no saved network was joined, in the words the dashboard and the setup screen know.
 join_failure() {
@@ -115,6 +124,28 @@ join_failure() {
 	elif ! saved_in_reach; then echo not_found
 	else echo not_joined
 	fi
+}
+
+# The failure, signal and attempts of the last station attempt, for the event log.
+failure_detail() {
+	detail="$FAILED_REASON"
+	[ -z "$FAILED_SIGNAL" ] || detail="$detail, $FAILED_SIGNAL dBm"
+	if [ "$ATTEMPTS" -eq 1 ]; then echo "$detail, 1 attempt"; else echo "$detail, $ATTEMPTS attempts"; fi
+}
+
+# wpa_supplicant tries a network once and then idles until its next scan; push it to try
+# again. A scan still running is left alone, one that hangs since the last check is not.
+kick_join() {
+	state="$(wpa_cli -i "$IFACE" status 2>/dev/null | sed -n 's/^wpa_state=//p')"
+	prev="$LAST_STATE"
+	LAST_STATE="$state"
+	case "$state" in
+		DISCONNECTED|INACTIVE) ;;
+		SCANNING) [ "$prev" = SCANNING ] || return 0 ;;
+		*) return 0 ;;
+	esac
+	wpa_cli -i "$IFACE" reassociate >/dev/null 2>&1 || true
+	ATTEMPTS=$((ATTEMPTS + 1))
 }
 
 # Readers poll these files: write aside and rename so they never see a partial file.
@@ -140,6 +171,12 @@ enter_connecting() {
 	# Want the station back: let the finish-script self-heal again.
 	rm -f "$SWITCH_FLAG"
 	shareframe-ap down 2>/dev/null || true
+	if [ "$RELOAD_DRIVER" = 1 ]; then
+		RELOAD_DRIVER=0
+		log "reloading wifi driver ($DRIVER_RELOAD_AFTER failed attempts)"
+		"$DRIVER_RELOAD" reload || log "wifi driver reload failed"
+		shareframe-event wifi "driver reloaded (after $DRIVER_RELOAD_AFTER failed attempts)"
+	fi
 	s6-svc -u "$SVC/wpa_supplicant" 2>/dev/null || true
 	s6-svc -u "$SVC/dhcpcd-wlan"    2>/dev/null || true
 	set_led wifi-connecting
@@ -152,14 +189,24 @@ enter_connecting() {
 # Returns 0 = connected, 1 = fall back to AP.
 wait_for_sta() {
 	FALLBACK_REASON="no known wifi joined"
+	FAILED_SIGNAL=
+	ATTEMPTS=1
+	LAST_STATE=
 	i=0
+	since=0
 	while [ "$i" -lt "$ASSOC_TIMEOUT" ]; do
 		have_assoc && break
-		sleep 2; i=$((i + 2))
+		if [ "$since" -ge "$KICK_EVERY" ]; then
+			since=0
+			kick_join
+		fi
+		sleep 2; i=$((i + 2)); since=$((since + 2))
 	done
 	write_scan
 	if ! have_assoc; then
 		FAILED_REASON="$(join_failure)"
+		FAILED_SIGNAL="$(saved_signal)"
+		FALLBACK_REASON="$FALLBACK_REASON: $(failure_detail)"
 		return 1
 	fi
 
@@ -173,6 +220,8 @@ wait_for_sta() {
 		fi
 		if ! have_assoc; then    # dropped association while waiting -> re-eval
 			FAILED_REASON="$(join_failure)"
+			FAILED_SIGNAL="$(saved_signal)"
+			FALLBACK_REASON="$FALLBACK_REASON: $(failure_detail)"
 			return 1
 		fi
 		sleep 2; i=$((i + 2))
@@ -187,6 +236,7 @@ enter_connected() {
 	log "mode -> connected"
 	LAST_FAILED_AT=0
 	LAST_FAILED_REASON=""
+	FAILED_COUNT=0
 	if [ ! -e "$JOINED_FLAG" ]; then
 		mkdir -p "$(dirname "$JOINED_FLAG")"
 		write_durable "$JOINED_FLAG" "$(date +%s)"
@@ -205,6 +255,8 @@ enter_ap() {
 	s6-svc -d "$SVC/wpa_supplicant" 2>/dev/null || true
 	shareframe-ap up
 	set_led ap-mode
+	# Before the mode is out: a retry asked once the dashboard sees the hotspot must count.
+	rm -f "$RETRY_FLAG"
 	write_mode ap
 }
 
@@ -248,7 +300,6 @@ monitor_connected() {
 
 # Hold the AP; return when it's time to retry the station.
 ap_wait_then_retry() {
-	rm -f "$RETRY_FLAG"
 	elapsed=0
 	while :; do
 		sleep "$AP_POLL"
@@ -265,7 +316,14 @@ ap_wait_then_retry() {
 			# Nothing saved to try: tearing the hotspot down would only cut the owner off.
 			[ -n "$(known_ssids)" ] || continue
 			case "$(shareframe-ap status 2>/dev/null)" in
-				*stations=0) log "periodic station retry"; return ;;
+				*stations=0)
+					log "periodic station retry"
+					# A chip that stopped joining comes back only once its driver reloads.
+					if [ "$FAILED_COUNT" -ge "$DRIVER_RELOAD_AFTER" ]; then
+						FAILED_COUNT=0
+						RELOAD_DRIVER=1
+					fi
+					return ;;
 				*) log "client(s) connected; holding AP" ;;
 			esac
 		fi
@@ -282,6 +340,7 @@ while :; do
 	else
 		LAST_FAILED_AT="$(date +%s)"
 		LAST_FAILED_REASON="$FAILED_REASON"
+		FAILED_COUNT=$((FAILED_COUNT + 1))
 		enter_ap
 		ap_wait_then_retry
 	fi

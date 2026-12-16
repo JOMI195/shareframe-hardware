@@ -10,17 +10,20 @@ setup() {
 	quiet_stub wpa_cli "case \"\$3\" in
 	scan_results) echo 'bssid / frequency / signal level / flags / ssid'; cat '$T/ctl/scan' 2>/dev/null ;;
 	list_networks) echo 'network id / ssid / bssid / flags'; printf '0\\thome\\tany\\t%s\\n' \"\$(cat '$T/ctl/flags' 2>/dev/null)\" ;;
-	*) [ -f '$T/ctl/assoc' ] && printf 'wpa_state=COMPLETED\\nssid=home\\n' || printf 'wpa_state=SCANNING\\n' ;;
+	reassociate) echo 'wpa_cli reassociate' >> '$CALLS' ;;
+	*) [ -f '$T/ctl/assoc' ] && printf 'wpa_state=COMPLETED\\nssid=home\\n' || printf 'wpa_state=%s\\n' \"\$(cat '$T/ctl/state' 2>/dev/null || echo SCANNING)\" ;;
 	esac"
 	quiet_stub ip "[ -f '$T/ctl/address' ] && echo '    inet 192.168.1.5/24 scope global wlan0'
 [ -f '$T/ctl/linklocal' ] && echo '    inet 169.254.7.7/16 scope link wlan0'
 exit 0"
 	quiet_stub ping "[ -f '$T/ctl/internet' ]"
-	stub shareframe-ap '[ "$1" = status ] && echo "up stations=0"; exit 0'
+	# A phone on the hotspot while ctl/client exists.
+	stub shareframe-ap "[ \"\$1\" = status ] && { [ -f '$T/ctl/client' ] && echo 'up stations=1' || echo 'up stations=0'; }; exit 0"
 	quiet_stub wifi-stack-restart 'exit 0'
+	stub load-brcmfmac
 	# Every wait of the manager shrinks to a moment.
 	quiet_stub sleep 'exec /usr/bin/sleep 0.03'
-	export STATE_DIR="$T/run" SVC="$T/service" CONSOLE=/dev/null LOGGER=true STACK_RESTART="$STUBS/wifi-stack-restart"
+	export STATE_DIR="$T/run" SVC="$T/service" CONSOLE=/dev/null LOGGER=true STACK_RESTART="$STUBS/wifi-stack-restart" DRIVER_RELOAD="$STUBS/load-brcmfmac"
 	export AP_CONF="$T/ap.conf" WPA_CONF="$T/wpa_supplicant.conf" JOINED_FLAG="$T/data/wifi-joined"
 	export ASSOC_TIMEOUT=4 DHCP_GRACE=4 NO_ADDR_TIMEOUT=4 AP_RETRY_EVERY=1000000
 	export BACKEND_OK="$T/run/backend-ok"
@@ -139,6 +142,85 @@ in_hotspot() {
 	start
 	eventually 10 is mode ap
 	eventually 10 is json not_joined last_failed_reason
+}
+
+# Diagnostics show why a frame stays in the hotspot without naming the network.
+@test "a fallback event says why, how strong the saved network was and how often it was tried" {
+	seen home -78 '[WPA2-PSK-CCMP][ESS]'
+	seen home -85 '[WPA2-PSK-CCMP][ESS]'
+	start
+	eventually 10 is mode ap
+	assert_called 'shareframe-event wifi ap fallback (no known wifi joined: not_joined, -78 dBm, 1 attempt)'
+}
+
+@test "a fallback event for a saved network out of reach carries no signal" {
+	seen neighbour -40 '[WPA2-PSK-CCMP][ESS]'
+	start
+	eventually 10 is mode ap
+	assert_called 'shareframe-event wifi ap fallback (no known wifi joined: not_found, 1 attempt)'
+}
+
+# wpa_supplicant tries once and then idles; on a weak link one try a window is too few.
+@test "an idle station is pushed to join again within the window" {
+	echo DISCONNECTED > "$T/ctl/state"
+	export ASSOC_TIMEOUT=6 KICK_EVERY=2
+	start
+	eventually 10 is mode ap
+	assert_equal "$(grep -c '^wpa_cli reassociate' "$CALLS")" 2
+	assert_called 'shareframe-event wifi ap fallback (no known wifi joined: not_found, 3 attempts)'
+}
+
+@test "a join in progress is never cut off" {
+	echo ASSOCIATING > "$T/ctl/state"
+	export ASSOC_TIMEOUT=6 KICK_EVERY=2
+	start
+	eventually 10 is mode ap
+	refute_called 'wpa_cli reassociate'
+}
+
+@test "a scan is left alone at first and pushed once it hangs" {
+	export ASSOC_TIMEOUT=6 KICK_EVERY=2
+	start
+	eventually 10 is mode ap
+	assert_equal "$(grep -c '^wpa_cli reassociate' "$CALLS")" 1
+}
+
+# Only a reboot brought back frames whose chip stopped joining; the driver reload does it without one.
+@test "failed retries reload the driver before the next one, a connection starts the count over" {
+	export AP_RETRY_EVERY=5 DRIVER_RELOAD_AFTER=3
+	touch "$T/ctl/client"
+	start
+	eventually 10 is mode ap
+	radio assoc address internet
+	touch "$T/run/wifi-retry-requested"
+	eventually 10 is mode connected
+	no_radio assoc address internet
+	rm "$T/ctl/client"
+	eventually 20 called 'load-brcmfmac reload'
+	run awk '/shareframe-event wifi connected/ { n = 0 } /ap fallback/ { n++ } /load-brcmfmac reload/ { print n; exit }' "$CALLS"
+	assert_output 3
+	run awk '/load-brcmfmac reload/ { r = 1 } r && /s6-svc -u .*wpa_supplicant/ { print "up after reload"; exit }' "$CALLS"
+	assert_output 'up after reload'
+	assert_called 'shareframe-event wifi driver reloaded (after 3 failed attempts)'
+}
+
+@test "a phone on the hotspot keeps the driver from reloading" {
+	export AP_RETRY_EVERY=5 DRIVER_RELOAD_AFTER=1
+	touch "$T/ctl/client"
+	start
+	eventually 10 is mode ap
+	/usr/bin/sleep 1
+	refute_called 'load-brcmfmac'
+}
+
+@test "a retry asked from the dashboard never waits on a driver reload" {
+	export DRIVER_RELOAD_AFTER=1
+	start
+	eventually 10 is mode ap
+	rm -f "$CALLS"
+	touch "$T/run/wifi-retry-requested"
+	eventually 10 called 'shareframe-event wifi ap fallback'
+	refute_called 'load-brcmfmac'
 }
 
 @test "a network that hands out no address is named" {
