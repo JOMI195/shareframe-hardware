@@ -3,6 +3,7 @@
 # up dirty on cold boot. Succeeds silently on boards without brcm wifi.
 # With "reload" (wifi-mode-manager, station services stopped): bounce the driver
 # and the chip's firmware, fail when wlan0 does not come back.
+# Power save goes off on each new wlan0: in it the chip misses packets and beacons on weak links.
 
 WAIT_S="${WAIT_S:-5}"
 NET_DIR="${NET_DIR:-/sys/class/net}"
@@ -17,6 +18,10 @@ wait_wlan0() {
 		i=$((i + 1))
 	done
 	return 1
+}
+
+power_save_off() {
+	iw dev wlan0 set power_save off 2>/dev/null || echo "load-brcmfmac: could not turn power save off" > "$CONSOLE"
 }
 
 unblock() {
@@ -35,7 +40,7 @@ bounce() {
 
 if [ "${1:-}" = reload ]; then
 	bounce
-	wait_wlan0 && exit 0
+	wait_wlan0 && { power_save_off; exit 0; }
 	echo "load-brcmfmac: wlan0 absent after reload" > "$CONSOLE"
 	exit 1
 fi
@@ -43,12 +48,12 @@ fi
 # Unblock rfkill first (may be soft-blocked from a previous run).
 unblock
 modprobe brcmfmac 2>/dev/null || true
-wait_wlan0 && exit 0
+wait_wlan0 && { power_save_off; exit 0; }
 
 # Bounce the driver: rmmod, sleep, modprobe again. Helps with firmware races.
 echo "load-brcmfmac: wlan0 absent after ${WAIT_S}s; bouncing driver" > "$CONSOLE"
 bounce
-wait_wlan0 && exit 0
+wait_wlan0 && { power_save_off; exit 0; }
 
 echo "load-brcmfmac: wlan0 still absent after bounce; giving up" > "$CONSOLE"
 # Don't fail the oneshot — board may legitimately lack brcm wifi.

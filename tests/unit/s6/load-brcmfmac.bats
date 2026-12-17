@@ -9,6 +9,7 @@ setup() {
 	# The interface appears with the driver unless the chip stays dead.
 	stub modprobe "[ -f '$T/dead' ] || mkdir -p '$T/net/wlan0'"
 	quiet_stub sleep 'exit 0'
+	stub iw
 	export NET_DIR="$T/net" RFKILL_DIR="$T/rfkill" CONSOLE=/dev/null
 }
 
@@ -16,6 +17,7 @@ setup() {
 	run "$S6/load-brcmfmac"
 	assert_success
 	assert_called 'modprobe brcmfmac'
+	assert_called 'iw dev wlan0 set power_save off'
 	refute_called rmmod
 	assert_equal "$(cat "$T/rfkill/rfkill0/soft")" 0
 }
@@ -25,6 +27,16 @@ setup() {
 	run "$S6/load-brcmfmac"
 	assert_success
 	assert_called 'rmmod brcmfmac'
+	refute_called iw
+}
+
+@test "boot: a radio that refuses power save off still counts as loaded" {
+	stub iw 'exit 1'
+	export CONSOLE="$T/console"
+	run "$S6/load-brcmfmac"
+	assert_success
+	refute_called rmmod
+	assert_file_contains "$CONSOLE" 'could not turn power save off'
 }
 
 @test "reload: unloads the driver, then loads it again with the radio unblocked" {
@@ -34,7 +46,8 @@ setup() {
 	run cat "$CALLS"
 	assert_output "rmmod brcmfmac
 rmmod brcmutil
-modprobe brcmfmac"
+modprobe brcmfmac
+iw dev wlan0 set power_save off"
 	assert_equal "$(cat "$T/rfkill/rfkill0/soft")" 0
 }
 
