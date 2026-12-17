@@ -73,6 +73,22 @@ office"
 	assert_equal "$(grep -c 'key_mgmt=NONE' "$WPA_CONF")" 0
 }
 
+# Without it a hidden network is never found.
+@test "offline add and a saved network saved again probe for it by name, once" {
+	shareframe-wifi add office secret-pass
+	shareframe-wifi add home new-pass
+	shareframe-wifi add home newer-pass
+	assert_equal "$(grep -c 'scan_ssid=1' "$WPA_CONF")" 2
+}
+
+@test "online add probes for the network by name" {
+	online "$(printf '0\thome')"
+	shareframe-wifi add office secret-pass >/dev/null
+	assert_called 'wpa_cli -i wlan0 set_network 7 scan_ssid 1'
+	shareframe-wifi add home new-pass >/dev/null
+	assert_called 'wpa_cli -i wlan0 set_network 0 scan_ssid 1'
+}
+
 @test "online add of a saved network changes it in place" {
 	online "$(printf '0\thome')"
 	shareframe-wifi add home new-pass >/dev/null
