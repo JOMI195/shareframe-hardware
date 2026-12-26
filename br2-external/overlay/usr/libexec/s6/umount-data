@@ -1,6 +1,6 @@
 #!/bin/sh
 # Clean f2fs shutdown: flush + final checkpoint so the next boot needs no recovery.
-: > /data/shareframe/clean-shutdown 2>/dev/null
+shareframe-restart-reason stop > /data/shareframe/clean-shutdown 2>/dev/null
 sync
 for _ in 1 2 3 4 5; do
 	umount /data 2>/dev/null && exit 0

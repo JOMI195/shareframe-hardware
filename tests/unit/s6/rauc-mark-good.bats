@@ -12,6 +12,7 @@ setup() {
 	# The gate's polling interval shrinks to a moment.
 	quiet_stub sleep 'exec /usr/bin/sleep 0.05'
 	export DEADLINE=1 PENDING_FILE="$T/pending" HEALTH_JSON="$T/health.json" WIFI_JSON="$T/wifi-mode.json"
+	export RUN_DIR="$T/run"
 	export BACKEND_OK="$T/backend-ok" CMDLINE="$T/cmdline" REMOTE_SAFE_MODE="$T/safe-mode-remote"
 	echo 0 > "$T/curl-rc"
 }
@@ -74,6 +75,7 @@ verdict() {
 	trial critical false no
 	"$GATE" >/dev/null 2>&1
 	assert_equal "$(verdict)" reboot
+	assert_equal "$(cat "$RUN_DIR/restart-reason")" update-rollback
 }
 
 @test "dashboard unreachable: reboots" {

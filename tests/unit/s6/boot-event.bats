@@ -59,7 +59,40 @@ boot() { "$S6/boot-event"; }
 	quiet_stub dmesg 'echo "[    1.2] bcm2835-wdt bcm2835-wdt: reset status 0x00001020"'
 	: > "$DATA_DIR/clean-shutdown"
 	boot
-	assert_called 'shareframe-event boot version=1.4.0 slot=A boot_count=5 unclean=0 rsts=0x00001020'
+	assert_called 'shareframe-event boot version=1.4.0 slot=A boot_count=5 unclean=0 reason=unknown rsts=0x00001020'
 	boot
-	assert_called 'shareframe-event boot version=1.4.0 slot=A boot_count=5 unclean=1 pstore=0 rsts=0x00001020'
+	assert_called 'shareframe-event boot version=1.4.0 slot=A boot_count=5 unclean=1 pstore=0 reason=watchdog rsts=0x00001020'
+}
+
+reason() { # the reason in the last boot event
+	boot
+	sed -n 's/^shareframe-event boot .* reason=\([a-z-]*\).*/\1/p' "$CALLS" | tail -n 1
+}
+
+@test "an orderly stop hands its reason to the next boot" {
+	echo weekly > "$DATA_DIR/clean-shutdown"
+	assert_equal "$(reason)" weekly
+	: > "$DATA_DIR/clean-shutdown"
+	assert_equal "$(reason)" unknown
+}
+
+@test "an unclean stop is a kernel crash, the watchdog or the power" {
+	echo 'Kernel panic - not syncing' > "$PSTORE/dmesg-ramoops-0"
+	assert_equal "$(reason)" kernel-crash
+	quiet_stub dmesg 'echo "bcm2835-wdt bcm2835-wdt: reset status 0x00001020"'
+	assert_equal "$(reason)" watchdog
+	quiet_stub dmesg 'echo "bcm2835-wdt bcm2835-wdt: reset status 0x00001000"'
+	echo log > "$PSTORE/console-ramoops-0"
+	assert_equal "$(reason)" power-loss
+}
+
+@test "without the reset status a kept console tells a reset from lost power" {
+	echo log > "$PSTORE/console-ramoops-0"
+	assert_equal "$(reason)" watchdog
+	assert_equal "$(reason)" power-loss
+}
+
+@test "the first boot says so" {
+	echo 1 > "$DATA_DIR/boot_count"
+	assert_equal "$(reason)" first-boot
 }

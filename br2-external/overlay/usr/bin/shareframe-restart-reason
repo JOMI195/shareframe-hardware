@@ -1,0 +1,29 @@
+#!/bin/sh
+# Why an orderly stop happens; umount-data leaves it for the next boot's event.
+#   set <reason>  name it before restarting: weekly, shutdown, update-rollback
+#   stop          print it; unnamed: update, remote or requested (dashboard, SSH)
+set -u
+DATA_DIR="${DATA_DIR:-/data/shareframe}"
+RUN_DIR="${RUN_DIR:-/run/shareframe}"
+TRYBOOT_FLAG="${TRYBOOT_FLAG:-/run/tryboot}"
+REASON="$RUN_DIR/restart-reason"
+REMOTE_WINDOW="${REMOTE_WINDOW:-300}"   # a remote command stops the board within this
+
+case "${1:-}" in
+set)
+	case "${2:-}" in ''|*[!a-z-]*) echo "shareframe-restart-reason: bad reason" >&2; exit 2 ;; esac
+	mkdir -p "$RUN_DIR" && printf '%s\n' "$2" > "$REASON"
+	;;
+stop)
+	[ -s "$REASON" ] && { cat "$REASON"; exit 0; }
+	[ -f "$TRYBOOT_FLAG" ] && { echo update; exit 0; }
+	at=$(cat "$DATA_DIR/remote-reboot-at" 2>/dev/null)
+	case "$at" in ''|*[!0-9]*) at=0 ;; esac
+	age=$(($(date +%s) - at))
+	if [ "$age" -ge 0 ] && [ "$age" -lt "$REMOTE_WINDOW" ]; then echo remote; else echo requested; fi
+	;;
+*)
+	echo "usage: shareframe-restart-reason set <reason>|stop" >&2
+	exit 2
+	;;
+esac

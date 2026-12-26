@@ -207,7 +207,7 @@ them:
   them before anything reads `/data`, the update commits, nothing is lost).
 - `clock`: NTP corrects a wrong clock and saves it; a boot without network starts from the
   saved time and the apps still come up; a request the clock steps forward in is answered.
-- `board`: a power cut (counted unclean), a crash counted right before a power cut that is
+- `board`: a power cut (counted unclean), the restart reasons of a power cut, a remote and the weekly restart, a crash counted right before a power cut that is
   still counted after it, a remote reboot (clean, rate-limited), the
   services page against real s6, the support package, the hotspot password a phone needs,
   `/data` grown to the end of the card on the first boot only.
@@ -273,6 +273,6 @@ over the USB cable.
 | USB gadget (dwc2) | plug into a computer | the computer gets 10.55.0.2; `ssh root@10.55.0.1` works, not over Wi-Fi |
 | tryboot | install an update; then one whose trial is broken | the first commits after its reboot; the second boots back to the old slot |
 | SD card power cut | pull the power during a picture change, 5 times | boots every time, `unclean_resets` counts each, pictures and settings kept |
-| pstore | `echo c > /proc/sysrq-trigger` | after the reset: an unclean boot event with `pstore=` and `rsts=` (`0x1000` power-on, `0x1020` watchdog or reboot), the panic in the diagnostics `last-reset` section |
+| pstore | `echo c > /proc/sysrq-trigger` | after the reset: an unclean boot event with `pstore=`, `reason=kernel-crash` and `rsts=` (`0x1000` power-on, `0x1020` watchdog or reboot), the panic in the diagnostics `last-reset` section |
 | clock | boot without network, then with | time from the saved clock first, NTP once online; certificates accepted |
 | temperature | an hour of slideshow at the fastest interval | `/run/shareframe/health.json` reads the real thermal zone and stays `"temp":"ok"` |

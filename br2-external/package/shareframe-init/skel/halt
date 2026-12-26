@@ -1,3 +1,4 @@
 #!/bin/sh
 echo "Halting..."
+shareframe-restart-reason set shutdown
 exec /etc/s6-linux-init/current/bin/halt "$@"

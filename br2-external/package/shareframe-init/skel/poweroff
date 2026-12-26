@@ -1,3 +1,4 @@
 #!/bin/sh
 echo "Shutting down..."
+shareframe-restart-reason set shutdown
 exec /etc/s6-linux-init/current/bin/poweroff "$@"
