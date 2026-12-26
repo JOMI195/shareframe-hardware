@@ -1,7 +1,7 @@
 import { BoardApi, onBoard } from '@board/board';
 import { signIn } from '@board/fixtures';
 import {
-  bootedSlot, boots, breakNextTrial, expect, installedVersion, pendingSlot, rebootCleanly, resetWorld, test, waitForBoard,
+  bootedSlot, boots, breakNextTrial, expect, installedVersion, lastBootRecord, pendingSlot, rebootCleanly, resetWorld, test, waitForBoard,
   waitForWifi,
 } from '../support/sim';
 
@@ -21,6 +21,10 @@ test.beforeEach(async ({ request }) => {
   await resetWorld();
   await waitForWifi(request, { mode: 'connected', internet: true });
 });
+
+// The simulated CPU can miss the status request's 2 s while rauc starts; the next poll asks again.
+const updatePhase = (board: BoardApi): Promise<string> =>
+  board.get('/api/system/updates/status').then((status) => status.phase, () => 'no answer');
 
 async function install(board: import('@board/board').BoardApi, server: import('@board/board').FakeServer,
   version = VERSION) {
@@ -43,7 +47,7 @@ test('a bundle that is not what the server announced is never installed', async 
   await board.post('/api/system/updates/perform-update');
 
   await expect
-    .poll(async () => (await board.get('/api/system/updates/status')).phase, { message: 'update failed', timeout: 15 * 60_000, intervals: [5000] })
+    .poll(() => updatePhase(board), { message: 'update failed', timeout: 15 * 60_000, intervals: [5000] })
     .toBe('failed');
   expect((await board.get('/api/system/updates/history')).history[0]).toMatchObject({ result: 'install-failed' });
   expect((await boots()).length).toBe(before);
@@ -60,7 +64,7 @@ test('a bundle signed by someone else is refused', async ({ board, server }) => 
   await board.post('/api/system/updates/perform-update');
 
   await expect
-    .poll(async () => (await board.get('/api/system/updates/status')).phase, { message: 'update failed', timeout: 15 * 60_000, intervals: [5000] })
+    .poll(() => updatePhase(board), { message: 'update failed', timeout: 15 * 60_000, intervals: [5000] })
     .toBe('failed');
   const { error } = await board.get('/api/system/updates/status');
   expect(error).toMatch(/rauc install failed/);
@@ -98,6 +102,7 @@ test('a release installs into the other slot, boots once on trial and is committ
   await waitForBoard();
   expect(await bootedSlot()).toBe(other);
   expect(await installedVersion()).toBe(VERSION);
+  expect(await lastBootRecord()).toMatch(/unclean=0 reason=update/);
   await expect.poll(pendingSlot, { message: 'rauc-mark-good committed the slot', timeout: 10 * 60_000 }).toBe('');
   await expect
     .poll(async () => (await server.state()).heartbeats.at(-1), { message: 'heartbeat from the new release', timeout: 120_000 })
