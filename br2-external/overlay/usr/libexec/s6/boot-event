@@ -38,5 +38,6 @@ rm -f "$P"/* 2>/dev/null
 
 version=$(sed -n 's/^VERSION=//p' "$RELEASE" 2>/dev/null)
 slot=$(shareframe-slot booted)
-shareframe-event boot "version=${version:-?} slot=${slot:-?} boot_count=$boots unclean=$unclean$pstore"
+rsts=$(dmesg 2>/dev/null | sed -n 's/.*bcm2835-wdt: reset status \(0x[0-9a-f]*\).*/\1/p' | tail -n 1)
+shareframe-event boot "version=${version:-?} slot=${slot:-?} boot_count=$boots unclean=$unclean$pstore${rsts:+ rsts=$rsts}"
 exit 0

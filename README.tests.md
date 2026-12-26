@@ -268,11 +268,11 @@ over the USB cable.
 | e-paper failures | unplug the panel's ribbon, wait for three picture changes | the display health turns `failed` (the init alone does not reset the count) |
 | ACT LED | `shareframe-led wifi-down`, `ap-mode`, `updating`, then `normal` | the codes in `docs/led-status-codes.md` |
 | brcmfmac | join a WPA2 network; pull the router's power for 2 min | joined within 45 s; hotspot after the timeout; rejoins when the router is back |
-| brcmfmac power save | `iw dev wlan0 get power_save`, at boot and after a driver reload | `Power save: off` both times |
+| brcmfmac power save | `iw dev wlan0 get power_save`, at boot and after a driver reload | `Power save: off` both times; `dmesg` shows a new firmware load after `load-brcmfmac reload` |
 | hotspot | join from a phone, open any site | the captive portal opens the dashboard at `192.168.4.1`, on iOS and on Android; the setup code from the panel signs in |
 | USB gadget (dwc2) | plug into a computer | the computer gets 10.55.0.2; `ssh root@10.55.0.1` works, not over Wi-Fi |
 | tryboot | install an update; then one whose trial is broken | the first commits after its reboot; the second boots back to the old slot |
 | SD card power cut | pull the power during a picture change, 5 times | boots every time, `unclean_resets` counts each, pictures and settings kept |
-| pstore | `echo c > /proc/sysrq-trigger` | after the reset: an unclean boot event with `pstore=`, the panic in the diagnostics `last-reset` section |
+| pstore | `echo c > /proc/sysrq-trigger` | after the reset: an unclean boot event with `pstore=` and `rsts=` (`0x1000` power-on, `0x1020` watchdog or reboot), the panic in the diagnostics `last-reset` section |
 | clock | boot without network, then with | time from the saved clock first, NTP once online; certificates accepted |
 | temperature | an hour of slideshow at the fastest interval | `/run/shareframe/health.json` reads the real thermal zone and stays `"temp":"ok"` |

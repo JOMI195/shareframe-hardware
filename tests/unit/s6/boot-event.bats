@@ -12,6 +12,7 @@ setup() {
 	echo 5 > "$DATA_DIR/boot_count"
 	stub shareframe-event
 	stub mount
+	quiet_stub dmesg ''
 }
 
 boot() { "$S6/boot-event"; }
@@ -52,4 +53,13 @@ boot() { "$S6/boot-event"; }
 	sync_records "$DATA_DIR/unclean_resets"
 	"$S6/boot-event" >/dev/null 2>&1
 	synced 3
+}
+
+@test "the chip's reset status is recorded after a clean and an unclean stop" {
+	quiet_stub dmesg 'echo "[    1.2] bcm2835-wdt bcm2835-wdt: reset status 0x00001020"'
+	: > "$DATA_DIR/clean-shutdown"
+	boot
+	assert_called 'shareframe-event boot version=1.4.0 slot=A boot_count=5 unclean=0 rsts=0x00001020'
+	boot
+	assert_called 'shareframe-event boot version=1.4.0 slot=A boot_count=5 unclean=1 pstore=0 rsts=0x00001020'
 }

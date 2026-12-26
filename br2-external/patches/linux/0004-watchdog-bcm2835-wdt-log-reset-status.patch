@@ -1,0 +1,17 @@
+From: Shareframe <johannes.middelberg@gmx.de>
+Subject: [PATCH] watchdog: bcm2835_wdt: log the reset status
+
+PM_RSTS tells a power-on from a watchdog reset; boot-event records it.
+
+---
+--- a/drivers/watchdog/bcm2835_wdt.c	2026-12-26 10:50:06.438201990 +0100
++++ b/drivers/watchdog/bcm2835_wdt.c	2026-12-26 10:50:06.465330212 +0100
+@@ -189,6 +189,8 @@
+ 	spin_lock_init(&wdt->lock);
+ 
+ 	wdt->base = pm->base;
++	dev_info(dev, "reset status 0x%08x\n",
++		 readl_relaxed(wdt->base + PM_RSTS));
+ 
+ 	watchdog_set_drvdata(&bcm2835_wdt_wdd, wdt);
+ 	watchdog_init_timeout(&bcm2835_wdt_wdd, heartbeat, dev);
