@@ -28,6 +28,7 @@ field() { jq -r ".$1" "$STATE_DIR/health.json"; }
 	health
 	assert_equal "$(field overall)/$(field oom)/$(field temp)/$(field disk)" ok/ok/ok/ok
 	assert_equal "$(cat "$STATE_DIR/health")" ok
+	assert_equal "$(cat "$STATE_DIR/health_uptime")" 100
 	assert_equal "$(cat "$STATE_DIR/temp_peak")" 45000
 	assert_equal "$(cat "$STATE_DIR/ram_avail_min")" 312000
 	refute_called shareframe-led

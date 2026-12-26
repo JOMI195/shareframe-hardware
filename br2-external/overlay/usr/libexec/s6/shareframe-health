@@ -50,6 +50,7 @@ worse() {  # echo the more severe of two states
 
 publish() {  # $1=overall — write the dashboard-facing surface
 	printf '%s\n' "$1" > "$STATE_DIR/health"
+	now_uptime > "$STATE_DIR/health_uptime"
 	{
 		printf '{"overall":"%s"' "$1"
 		for c in oom temp disk; do
