@@ -204,6 +204,14 @@ in_hotspot() {
 	assert_called 'shareframe-event wifi driver reloaded (after 3 failed attempts)'
 }
 
+@test "a driver reload that failed is not recorded as done" {
+	export AP_RETRY_EVERY=1 DRIVER_RELOAD_AFTER=1
+	stub load-brcmfmac 'exit 1'
+	start
+	eventually 20 called 'shareframe-event wifi driver reload failed (after 1 failed attempts)'
+	refute_called 'shareframe-event wifi driver reloaded'
+}
+
 @test "a phone on the hotspot keeps the driver from reloading" {
 	export AP_RETRY_EVERY=5 DRIVER_RELOAD_AFTER=1
 	touch "$T/ctl/client"

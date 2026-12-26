@@ -5,9 +5,15 @@ setup() {
 	sf_setup
 	mkdir -p "$T/net" "$T/rfkill/rfkill0"
 	echo 1 > "$T/rfkill/rfkill0/soft"
-	stub rmmod "rm -rf '$T/net/wlan0'"
+	export MODULE_DIR="$T/module"
+	mkdir -p "$MODULE_DIR"
+	# As in the kernel: a module others hold does not unload.
+	stub rmmod '[ -d "$MODULE_DIR/$1" ] && [ ! -f "$MODULE_DIR/$1/busy" ] || exit 1
+[ -z "$(ls "$MODULE_DIR/$1/holders")" ] || exit 1
+rm -rf "$MODULE_DIR/$1" "$NET_DIR/wlan0" "$MODULE_DIR"/*/holders/"$1"'
 	# The interface appears with the driver unless the chip stays dead.
-	stub modprobe "[ -f '$T/dead' ] || mkdir -p '$T/net/wlan0'"
+	stub modprobe "mkdir -p '$MODULE_DIR/brcmutil/holders/brcmfmac' '$MODULE_DIR/brcmfmac/holders'
+[ -f '$T/dead' ] || mkdir -p '$T/net/wlan0' '$MODULE_DIR/brcmfmac/holders/brcmfmac_wcc' '$MODULE_DIR/brcmfmac_wcc/holders'"
 	quiet_stub sleep 'exit 0'
 	stub iw
 	export NET_DIR="$T/net" RFKILL_DIR="$T/rfkill" CONSOLE=/dev/null
@@ -39,16 +45,25 @@ setup() {
 	assert_file_contains "$CONSOLE" 'could not turn power save off'
 }
 
-@test "reload: unloads the driver, then loads it again with the radio unblocked" {
-	mkdir "$T/net/wlan0"
+@test "reload: unloads the vendor module, then the driver, then loads it again with the radio unblocked" {
+	modprobe brcmfmac
+	touch "$MODULE_DIR/brcmfmac/first-load"
 	run "$S6/load-brcmfmac" reload
 	assert_success
-	run cat "$CALLS"
-	assert_output "rmmod brcmfmac
-rmmod brcmutil
-modprobe brcmfmac
-iw dev wlan0 set power_save off"
+	assert_file_not_exists "$MODULE_DIR/brcmfmac/first-load"
+	assert_dir_exists "$MODULE_DIR/brcmfmac"
+	assert_called 'iw dev wlan0 set power_save off'
 	assert_equal "$(cat "$T/rfkill/rfkill0/soft")" 0
+}
+
+@test "reload: fails when the driver does not unload, and still leaves it loaded" {
+	modprobe brcmfmac
+	touch "$MODULE_DIR/brcmfmac/busy"
+	export CONSOLE="$T/console"
+	run "$S6/load-brcmfmac" reload
+	assert_failure
+	assert_file_contains "$CONSOLE" 'did not unload'
+	assert_equal "$(grep -c '^modprobe brcmfmac' "$CALLS")" 2
 }
 
 @test "reload: fails when wlan0 does not come back" {

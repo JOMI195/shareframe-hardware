@@ -2,12 +2,13 @@
 # Load the Broadcom wifi driver; retry with rmmod + rfkill unblock if it comes
 # up dirty on cold boot. Succeeds silently on boards without brcm wifi.
 # With "reload" (wifi-mode-manager, station services stopped): bounce the driver
-# and the chip's firmware, fail when wlan0 does not come back.
+# and the chip's firmware, fail when it did not unload or wlan0 does not come back.
 # Power save goes off on each new wlan0: in it the chip misses packets and beacons on weak links.
 
 WAIT_S="${WAIT_S:-5}"
 NET_DIR="${NET_DIR:-/sys/class/net}"
 RFKILL_DIR="${RFKILL_DIR:-/sys/class/rfkill}"
+MODULE_DIR="${MODULE_DIR:-/sys/module}"
 CONSOLE="${CONSOLE:-/dev/console}"
 
 wait_wlan0() {
@@ -30,17 +31,26 @@ unblock() {
 	done
 }
 
+# The driver loads a vendor module for the chip, which holds it until it is unloaded itself.
 bounce() {
-	rmmod brcmfmac 2>/dev/null || true
-	rmmod brcmutil 2>/dev/null || true
+	for m in brcmfmac_wcc brcmfmac_cyw brcmfmac_bca brcmfmac brcmutil; do
+		rmmod "$m" 2>/dev/null || true
+	done
+	unloaded=1
+	[ -e "$MODULE_DIR/brcmfmac" ] && unloaded=0
 	sleep 1
 	unblock
 	modprobe brcmfmac 2>/dev/null || true
+	[ "$unloaded" = 1 ] || { echo "load-brcmfmac: brcmfmac did not unload" > "$CONSOLE"; return 1; }
 }
 
 if [ "${1:-}" = reload ]; then
-	bounce
-	wait_wlan0 && { power_save_off; exit 0; }
+	bounce && reloaded=1 || reloaded=0
+	if wait_wlan0; then
+		power_save_off
+		[ "$reloaded" = 1 ] && exit 0
+		exit 1
+	fi
 	echo "load-brcmfmac: wlan0 absent after reload" > "$CONSOLE"
 	exit 1
 fi

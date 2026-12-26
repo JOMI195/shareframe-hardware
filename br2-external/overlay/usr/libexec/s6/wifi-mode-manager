@@ -174,8 +174,12 @@ enter_connecting() {
 	if [ "$RELOAD_DRIVER" = 1 ]; then
 		RELOAD_DRIVER=0
 		log "reloading wifi driver ($DRIVER_RELOAD_AFTER failed attempts)"
-		"$DRIVER_RELOAD" reload || log "wifi driver reload failed"
-		shareframe-event wifi "driver reloaded (after $DRIVER_RELOAD_AFTER failed attempts)"
+		if "$DRIVER_RELOAD" reload; then
+			shareframe-event wifi "driver reloaded (after $DRIVER_RELOAD_AFTER failed attempts)"
+		else
+			log "wifi driver reload failed"
+			shareframe-event wifi "driver reload failed (after $DRIVER_RELOAD_AFTER failed attempts)"
+		fi
 	fi
 	s6-svc -u "$SVC/wpa_supplicant" 2>/dev/null || true
 	s6-svc -u "$SVC/dhcpcd-wlan"    2>/dev/null || true
