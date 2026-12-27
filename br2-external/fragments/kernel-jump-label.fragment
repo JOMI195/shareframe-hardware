@@ -1,0 +1,3 @@
+# Some Zero Ws misread a nop followed by a branch at 1 GHz and jump to a wild address.
+# Jump labels leave thousands of these pairs in hot kernel code.
+# CONFIG_JUMP_LABEL is not set

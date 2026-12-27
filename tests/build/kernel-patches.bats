@@ -19,3 +19,8 @@ setup() {
 		assert_success "$(basename "$p")"
 	done
 }
+
+@test "the kernel is built without jump labels" {
+	run grep -x '# CONFIG_JUMP_LABEL is not set' "$LINUX/.config"
+	assert_success
+}
