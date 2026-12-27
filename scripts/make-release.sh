@@ -32,6 +32,9 @@ for f in build.json rootfs.squashfs boot.tar; do
 	[ -f "${FROM}/${f}" ] || { echo "make-release: ${FROM}/${f} missing; build first" >&2; exit 1; }
 done
 
+tar -tf "${FROM}/boot.tar" | grep -qx './config.txt' || {
+	echo "make-release: boot.tar has no config.txt; build again" >&2; exit 1; }
+
 json_str() { sed -n "s/.*\"$1\": *\"\([^\"]*\)\".*/\1/p" "${FROM}/build.json"; }
 BUILD_VERSION="$(json_str version)"
 CONFIG="$(json_str config)"
@@ -117,12 +120,10 @@ HOOK
 				sed -i "s/rauc\.slot=[A-Z@SLOT]*/rauc.slot=${bn}/" "${mnt}/${bn}.new/cmdline.txt"
 				rm -rf "${mnt}/${bn}"
 				mv "${mnt}/${bn}.new" "${mnt}/${bn}"
-				# Some boards misread instructions at the default CPU voltage. Only the trial
-				# boot gets the setting; the commit of the new slot moves it to config.txt.
-				grep -q '^over_voltage=' "${mnt}/tryboot.txt" || {
-					{ awk 1 "${mnt}/tryboot.txt"; echo over_voltage=2; } > "${mnt}/tryboot.txt.new"
-					mv "${mnt}/tryboot.txt.new" "${mnt}/tryboot.txt"
-				}
+				# The trial boot runs with this release's boot settings; the commit of the new
+				# slot moves them to config.txt, a rollback never sees them.
+				sed "s|^os_prefix=.*|os_prefix=${bn}/|" "${mnt}/${bn}/config.txt" > "${mnt}/tryboot.txt.new"
+				mv "${mnt}/tryboot.txt.new" "${mnt}/tryboot.txt"
 HOOK
 	if [ -n "${REL_DIR}" ] && [ -f "${REL_DIR}/post.sh" ]; then
 		echo "				# --- ${REL_DIR}/post.sh (\${mnt}=boot FAT, \${bn}=target slot) ---"

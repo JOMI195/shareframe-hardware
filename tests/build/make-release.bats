@@ -8,6 +8,7 @@ setup() {
 	head -c 65536 /dev/urandom > "$T/rootfs/etc/payload"
 	mksquashfs "$T/rootfs" "$B/rootfs.squashfs" -quiet -noappend >/dev/null
 	echo 'console=ttyS1 rauc.slot=@SLOT@' > "$T/boot/A/cmdline.txt"
+	echo 'os_prefix=@SLOT@/' > "$T/boot/A/config.txt"
 	tar -C "$T/boot/A" -cf "$B/boot.tar" .
 	printf '{"version": "1.4.0", "config": "fleet-x", "os_sha": "abc1234", "app_sha": "def5678"}\n' > "$B/build.json"
 	keys
@@ -76,6 +77,7 @@ meta() { jq -r ".$1" "$B/releases/release-1.4.0-dev.json"; }
 # Runs the bundle's own slot-install hook for slot B on a boot partition under $T/mnt.
 install_boot() {
 	release >/dev/null
+	rm -rf "$T/bundle"
 	unsquashfs -q -n -d "$T/bundle" "$B/releases/shareframe-1.4.0-dev.raucb" >/dev/null
 	sed "s|/run/shareframe/boot-install|$T/mnt|" "$T/bundle/hook.sh" > "$T/hook.sh"
 	stub mount
@@ -83,32 +85,51 @@ install_boot() {
 	RAUC_SLOT_CLASS=boot RAUC_SLOT_BOOTNAME=B RAUC_IMAGE_NAME="$B/boot.tar" sh "$T/hook.sh" slot-install
 }
 
-boot_partition() { # <extra line in tryboot.txt>
+boot_partition() {
 	mkdir -p "$T/mnt/B"
-	printf 'enable_uart=1\nos_prefix=A/\n' > "$T/mnt/config.txt"
-	printf 'enable_uart=1\nos_prefix=B/\n%s' "$1" > "$T/mnt/tryboot.txt"
+	printf 'gpu_mem=32\nos_prefix=A/\n' > "$T/mnt/config.txt"
+	printf 'gpu_mem=32\nos_prefix=B/\n' > "$T/mnt/tryboot.txt"
 }
 
-@test "an update tries the CPU voltage with the new slot and leaves config.txt alone" {
-	boot_partition ''
+boot_settings() { # <line>...: what the release ships
+	{ echo 'os_prefix=@SLOT@/'; printf '%s\n' "$@"; } > "$T/boot/A/config.txt"
+	tar -C "$T/boot/A" -cf "$B/boot.tar" .
+}
+
+@test "an update tries its boot settings with the new slot and leaves config.txt alone" {
+	boot_partition
+	boot_settings gpu_mem=32 over_voltage=2
 	install_boot
-	assert_equal "$(cat "$T/mnt/tryboot.txt")" "$(printf 'enable_uart=1\nos_prefix=B/\nover_voltage=2')"
-	assert_equal "$(cat "$T/mnt/config.txt")" "$(printf 'enable_uart=1\nos_prefix=A/')"
+	assert_equal "$(cat "$T/mnt/tryboot.txt")" "$(printf 'os_prefix=B/\ngpu_mem=32\nover_voltage=2')"
+	assert_equal "$(cat "$T/mnt/config.txt")" "$(printf 'gpu_mem=32\nos_prefix=A/')"
 	assert_equal "$(cat "$T/mnt/B/cmdline.txt")" 'console=ttyS1 rauc.slot=B'
 }
 
-@test "a missing newline at the end of tryboot.txt does not join two settings" {
-	boot_partition 'dtoverlay=spi0-spidev'
+@test "installing the same boot settings again changes nothing" {
+	boot_partition
+	boot_settings gpu_mem=32 over_voltage=2
 	install_boot
-	assert_equal "$(tail -n 2 "$T/mnt/tryboot.txt")" "$(printf 'dtoverlay=spi0-spidev\nover_voltage=2')"
+	before="$(cat "$T/mnt/tryboot.txt")"
+	install_boot
+	assert_equal "$(cat "$T/mnt/tryboot.txt")" "$before"
 }
 
-@test "a CPU voltage the frame already has is kept" {
-	boot_partition 'over_voltage=4'
+@test "a later release can change a boot setting or take it back" {
+	boot_partition
+	boot_settings gpu_mem=32 over_voltage=2
 	install_boot
-	assert_equal "$(grep over_voltage "$T/mnt/tryboot.txt")" over_voltage=4
+	boot_settings gpu_mem=32 over_voltage=4
+	install_boot
+	assert_equal "$(cat "$T/mnt/tryboot.txt")" "$(printf 'os_prefix=B/\ngpu_mem=32\nover_voltage=4')"
+	boot_settings gpu_mem=32
+	install_boot
+	assert_equal "$(cat "$T/mnt/tryboot.txt")" "$(printf 'os_prefix=B/\ngpu_mem=32')"
 }
 
-@test "new cards start with the same CPU voltage updates bring" {
-	assert_equal "$(grep '^over_voltage=' "$SRC/br2-external/board/raspberrypi0w/config.txt")" over_voltage=2
+@test "a build without boot settings is refused" {
+	rm "$T/boot/A/config.txt"
+	tar -C "$T/boot/A" -cf "$B/boot.tar" .
+	run release
+	assert_failure
+	assert_output --partial 'boot.tar has no config.txt'
 }
