@@ -153,3 +153,18 @@ export async function noNetworkNextBoot() {
 export async function clockOffset() {
   return Number((await onBoard('date +%s')).toString().trim()) - Math.round(Date.now() / 1000);
 }
+
+const onBootPartition = async (options: string, cmd: string) =>
+  (await onBoard(`mkdir -p /tmp/p1 && mount -t vfat -o ${options} /dev/mmcblk0p1 /tmp/p1 && { ${cmd}; sync; umount /tmp/p1; }`))
+    .toString().trim();
+
+/** The CPU voltage lines in the committed and the trial boot settings. */
+export const cpuVoltage = async () => ({
+  config: await onBootPartition('ro', "sed -n 's/^over_voltage=//p' /tmp/p1/config.txt"),
+  tryboot: await onBootPartition('ro', "sed -n 's/^over_voltage=//p' /tmp/p1/tryboot.txt"),
+});
+
+/** Puts the boot settings back to those of a card flashed before the setting existed. */
+export async function forgetCpuVoltage() {
+  await onBootPartition('rw', "sed -i '/^over_voltage=/d' /tmp/p1/config.txt /tmp/p1/tryboot.txt");
+}

@@ -117,6 +117,12 @@ HOOK
 				sed -i "s/rauc\.slot=[A-Z@SLOT]*/rauc.slot=${bn}/" "${mnt}/${bn}.new/cmdline.txt"
 				rm -rf "${mnt}/${bn}"
 				mv "${mnt}/${bn}.new" "${mnt}/${bn}"
+				# Some boards misread instructions at the default CPU voltage. Only the trial
+				# boot gets the setting; the commit of the new slot moves it to config.txt.
+				grep -q '^over_voltage=' "${mnt}/tryboot.txt" || {
+					{ awk 1 "${mnt}/tryboot.txt"; echo over_voltage=2; } > "${mnt}/tryboot.txt.new"
+					mv "${mnt}/tryboot.txt.new" "${mnt}/tryboot.txt"
+				}
 HOOK
 	if [ -n "${REL_DIR}" ] && [ -f "${REL_DIR}/post.sh" ]; then
 		echo "				# --- ${REL_DIR}/post.sh (\${mnt}=boot FAT, \${bn}=target slot) ---"

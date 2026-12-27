@@ -53,6 +53,33 @@ booted() { printf 'console=ttyS1,115200 rauc.slot=%s panic=10\n' "$1" > "$CMDLIN
 	assert_equal "$(head -1 "$FW_MNT/config.txt")" enable_uart=1
 }
 
+@test "settings the trial boot ran with are committed for both slots" {
+	card A A
+	echo over_voltage=2 >> "$FW_MNT/tryboot.txt"
+	"$BACKEND" set-primary B
+	booted B
+	"$BACKEND" set-state B good
+	assert_equal "$(cat "$FW_MNT/config.txt")" "$(printf 'enable_uart=1\nos_prefix=B/\nkernel=zImage\nover_voltage=2')"
+	assert_equal "$(cat "$FW_MNT/tryboot.txt")" "$(printf 'enable_uart=1\nos_prefix=A/\nkernel=zImage\nover_voltage=2')"
+}
+
+@test "a tryboot.txt that is not for the booted slot is no base for the commit" {
+	card A B
+	printf 'broken\n' > "$FW_MNT/tryboot.txt"
+	"$BACKEND" set-state B good
+	assert_equal "$(cat "$FW_MNT/config.txt")" "$(printf 'enable_uart=1\nos_prefix=B/\nkernel=zImage')"
+	assert_equal "$(cat "$FW_MNT/tryboot.txt")" "$(printf 'enable_uart=1\nos_prefix=A/\nkernel=zImage')"
+}
+
+@test "settings of a trial boot that failed stay out of config.txt" {
+	card A A
+	echo over_voltage=2 >> "$FW_MNT/tryboot.txt"
+	before="$(cat "$FW_MNT/config.txt")"
+	"$BACKEND" set-primary B
+	"$BACKEND" set-state B bad
+	assert_equal "$(cat "$FW_MNT/config.txt")" "$before"
+}
+
 @test "bad for the staged slot keeps the committed one and records the state" {
 	card A A
 	"$BACKEND" set-primary B

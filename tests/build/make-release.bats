@@ -72,3 +72,43 @@ meta() { jq -r ".$1" "$B/releases/release-1.4.0-dev.json"; }
 	assert_failure
 	assert_output --partial 'boot.tar missing'
 }
+
+# Runs the bundle's own slot-install hook for slot B on a boot partition under $T/mnt.
+install_boot() {
+	release >/dev/null
+	unsquashfs -q -n -d "$T/bundle" "$B/releases/shareframe-1.4.0-dev.raucb" >/dev/null
+	sed "s|/run/shareframe/boot-install|$T/mnt|" "$T/bundle/hook.sh" > "$T/hook.sh"
+	stub mount
+	stub umount
+	RAUC_SLOT_CLASS=boot RAUC_SLOT_BOOTNAME=B RAUC_IMAGE_NAME="$B/boot.tar" sh "$T/hook.sh" slot-install
+}
+
+boot_partition() { # <extra line in tryboot.txt>
+	mkdir -p "$T/mnt/B"
+	printf 'enable_uart=1\nos_prefix=A/\n' > "$T/mnt/config.txt"
+	printf 'enable_uart=1\nos_prefix=B/\n%s' "$1" > "$T/mnt/tryboot.txt"
+}
+
+@test "an update tries the CPU voltage with the new slot and leaves config.txt alone" {
+	boot_partition ''
+	install_boot
+	assert_equal "$(cat "$T/mnt/tryboot.txt")" "$(printf 'enable_uart=1\nos_prefix=B/\nover_voltage=2')"
+	assert_equal "$(cat "$T/mnt/config.txt")" "$(printf 'enable_uart=1\nos_prefix=A/')"
+	assert_equal "$(cat "$T/mnt/B/cmdline.txt")" 'console=ttyS1 rauc.slot=B'
+}
+
+@test "a missing newline at the end of tryboot.txt does not join two settings" {
+	boot_partition 'dtoverlay=spi0-spidev'
+	install_boot
+	assert_equal "$(tail -n 2 "$T/mnt/tryboot.txt")" "$(printf 'dtoverlay=spi0-spidev\nover_voltage=2')"
+}
+
+@test "a CPU voltage the frame already has is kept" {
+	boot_partition 'over_voltage=4'
+	install_boot
+	assert_equal "$(grep over_voltage "$T/mnt/tryboot.txt")" over_voltage=4
+}
+
+@test "new cards start with the same CPU voltage updates bring" {
+	assert_equal "$(grep '^over_voltage=' "$SRC/br2-external/board/raspberrypi0w/config.txt")" over_voltage=2
+}

@@ -337,6 +337,9 @@ A pending (uncommitted) update is discarded — intended.
   signed with the old key), only then sign with the new key.
 - **Bootloader/firmware (p1)** is never touched by updates; change it only
   deliberately via a `post.sh` hook.
+- **Boot settings** (`config.txt`): change them in `tryboot.txt` from the bundle's hook, like
+  `over_voltage` in `make-release.sh`. Only the trial boot uses them; the commit keeps them for
+  both slots, a rollback leaves `config.txt` as it was.
 - An unconfirmed (pending) update blocks further updates until committed or rolled
   back — shown as "confirming update".
 - The compatible string is hard-wired (system.conf ↔ manifest); RAUC refuses
