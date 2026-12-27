@@ -50,8 +50,11 @@ booted_slot() {
 commit_slot() { # swap os_prefix lines so $1 is the committed slot
 	new="$1"; old=$(other_slot "$new")
 	mount_fw rw,noatime
-	sed "s|^os_prefix=.*|os_prefix=${new}/|" "$FW_MNT/config.txt"  > "$FW_MNT/config.txt.new"
-	sed "s|^os_prefix=.*|os_prefix=${old}/|" "$FW_MNT/config.txt"  > "$FW_MNT/tryboot.txt.new"
+	# The slot just booted from tryboot.txt: keep the settings an update tried there.
+	src="$FW_MNT/tryboot.txt"
+	grep -qx "os_prefix=${new}/" "$src" 2>/dev/null || src="$FW_MNT/config.txt"
+	sed "s|^os_prefix=.*|os_prefix=${new}/|" "$src" > "$FW_MNT/config.txt.new"
+	sed "s|^os_prefix=.*|os_prefix=${old}/|" "$src" > "$FW_MNT/tryboot.txt.new"
 	mv "$FW_MNT/config.txt.new"  "$FW_MNT/config.txt"
 	mv "$FW_MNT/tryboot.txt.new" "$FW_MNT/tryboot.txt"
 	sync

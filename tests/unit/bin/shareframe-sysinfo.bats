@@ -98,3 +98,11 @@ value() { shareframe-sysinfo | sed -n "s/^$1=//p"; }
 	shareframe-sysinfo > "$T/sysinfo.txt"
 	assert_golden sysinfo.txt "$T/sysinfo.txt"
 }
+
+@test "health a stuck daemon stopped updating reads stale, not its last ok" {
+	echo 3425 > "$RUN_DIR/health_uptime"
+	assert_equal "$(value health_state)" ok
+	echo 3424 > "$RUN_DIR/health_uptime"
+	assert_equal "$(value health_state)" stale
+	assert_equal "$(value health_temp)" stale
+}

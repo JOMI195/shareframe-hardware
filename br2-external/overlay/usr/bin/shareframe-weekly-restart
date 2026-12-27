@@ -1,0 +1,16 @@
+#!/bin/sh
+# Weekly restart at night (cron). Put off to the next week while an update is under way:
+# a restart would roll a trial back or cut an install short.
+set -u
+PROC="${PROC:-/proc}"
+MIN_UPTIME="${MIN_UPTIME:-86400}"
+
+skip() { shareframe-event restart "weekly restart skipped: $1"; exit 0; }
+
+up=$(cut -d. -f1 "$PROC/uptime")
+[ "$up" -ge "$MIN_UPTIME" ] || exit 0
+why=$(shareframe-remote-gate check --no-rate-limit) || skip "$why"
+pidof rauc >/dev/null && skip "an update is being installed"
+
+shareframe-restart-reason set weekly
+exec reboot

@@ -8,6 +8,7 @@ setup() {
 	head -c 65536 /dev/urandom > "$T/rootfs/etc/payload"
 	mksquashfs "$T/rootfs" "$B/rootfs.squashfs" -quiet -noappend >/dev/null
 	echo 'console=ttyS1 rauc.slot=@SLOT@' > "$T/boot/A/cmdline.txt"
+	echo 'os_prefix=@SLOT@/' > "$T/boot/A/config.txt"
 	tar -C "$T/boot/A" -cf "$B/boot.tar" .
 	printf '{"version": "1.4.0", "config": "fleet-x", "os_sha": "abc1234", "app_sha": "def5678"}\n' > "$B/build.json"
 	keys
@@ -71,4 +72,64 @@ meta() { jq -r ".$1" "$B/releases/release-1.4.0-dev.json"; }
 	run release
 	assert_failure
 	assert_output --partial 'boot.tar missing'
+}
+
+# Runs the bundle's own slot-install hook for slot B on a boot partition under $T/mnt.
+install_boot() {
+	release >/dev/null
+	rm -rf "$T/bundle"
+	unsquashfs -q -n -d "$T/bundle" "$B/releases/shareframe-1.4.0-dev.raucb" >/dev/null
+	sed "s|/run/shareframe/boot-install|$T/mnt|" "$T/bundle/hook.sh" > "$T/hook.sh"
+	stub mount
+	stub umount
+	RAUC_SLOT_CLASS=boot RAUC_SLOT_BOOTNAME=B RAUC_IMAGE_NAME="$B/boot.tar" sh "$T/hook.sh" slot-install
+}
+
+boot_partition() {
+	mkdir -p "$T/mnt/B"
+	printf 'gpu_mem=32\nos_prefix=A/\n' > "$T/mnt/config.txt"
+	printf 'gpu_mem=32\nos_prefix=B/\n' > "$T/mnt/tryboot.txt"
+}
+
+boot_settings() { # <line>...: what the release ships
+	{ echo 'os_prefix=@SLOT@/'; printf '%s\n' "$@"; } > "$T/boot/A/config.txt"
+	tar -C "$T/boot/A" -cf "$B/boot.tar" .
+}
+
+@test "an update tries its boot settings with the new slot and leaves config.txt alone" {
+	boot_partition
+	boot_settings gpu_mem=32 over_voltage=2
+	install_boot
+	assert_equal "$(cat "$T/mnt/tryboot.txt")" "$(printf 'os_prefix=B/\ngpu_mem=32\nover_voltage=2')"
+	assert_equal "$(cat "$T/mnt/config.txt")" "$(printf 'gpu_mem=32\nos_prefix=A/')"
+	assert_equal "$(cat "$T/mnt/B/cmdline.txt")" 'console=ttyS1 rauc.slot=B'
+}
+
+@test "installing the same boot settings again changes nothing" {
+	boot_partition
+	boot_settings gpu_mem=32 over_voltage=2
+	install_boot
+	before="$(cat "$T/mnt/tryboot.txt")"
+	install_boot
+	assert_equal "$(cat "$T/mnt/tryboot.txt")" "$before"
+}
+
+@test "a later release can change a boot setting or take it back" {
+	boot_partition
+	boot_settings gpu_mem=32 over_voltage=2
+	install_boot
+	boot_settings gpu_mem=32 over_voltage=4
+	install_boot
+	assert_equal "$(cat "$T/mnt/tryboot.txt")" "$(printf 'os_prefix=B/\ngpu_mem=32\nover_voltage=4')"
+	boot_settings gpu_mem=32
+	install_boot
+	assert_equal "$(cat "$T/mnt/tryboot.txt")" "$(printf 'os_prefix=B/\ngpu_mem=32')"
+}
+
+@test "a build without boot settings is refused" {
+	rm "$T/boot/A/config.txt"
+	tar -C "$T/boot/A" -cf "$B/boot.tar" .
+	run release
+	assert_failure
+	assert_output --partial 'boot.tar has no config.txt'
 }

@@ -81,6 +81,9 @@ rm -f "${TARGET_DIR}"/usr/sbin/sshd "${TARGET_DIR}"/usr/libexec/sshd-session "${
     "${TARGET_DIR}"/usr/bin/gi-compile-repository "${TARGET_DIR}"/usr/bin/gi-decompile-typelib \
     "${TARGET_DIR}"/usr/bin/gi-inspect-typelib "${TARGET_DIR}"/usr/bin/lastlog2 "${TARGET_DIR}"/lib/liblastlog2.so* "${TARGET_DIR}"/usr/lib/liblastlog2.so
 
+# The toolchain has Fortran and OpenMP, so Buildroot must know and installs their libraries.
+rm -f "${TARGET_DIR}"/lib/lib{gfortran,gomp}.so* "${TARGET_DIR}"/usr/lib/lib{gfortran,gomp}.so*
+
 # Per-commit LOCALVERSION leaves one modules dir per old build; keep the live one.
 KVER="$(sed -n 's/^BR2_LINUX_KERNEL_VERSION="\(.*\)"$/\1/p' "${BR2_CONFIG}")"
 KREL="$(cat "${BUILD_DIR}/linux-${KVER}/include/config/kernel.release" 2>/dev/null || true)"

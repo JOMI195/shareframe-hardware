@@ -8,7 +8,6 @@ br2-external/overlay/usr/libexec/s6/bind-persistent-state system    bind mounts 
 br2-external/overlay/usr/libexec/s6/unbind-persistent-state system    undoes bind-persistent-state
 br2-external/overlay/usr/libexec/s6/shareframe-data-dirs  system    mkdir on the mounted /data
 br2-external/overlay/usr/libexec/s6/shareframe-db-migrate system    execs the board's shareframe-migrate
-br2-external/overlay/usr/libexec/s6/load-brcmfmac         hardware  modprobe and rfkill of the Wi-Fi chip
 br2-external/overlay/usr/libexec/s6/wpa_supplicant        system    execs wpa_supplicant (hwsim in the simulator)
 br2-external/overlay/usr/libexec/s6/dhcpcd-wlan           system    execs dhcpcd on wlan0
 br2-external/overlay/usr/libexec/s6/dnsmasq-ap            system    execs dnsmasq for the hotspot; a phone joins it in network.system.spec

@@ -151,14 +151,16 @@ firmware() {
 	while [ ! -f "$RUN/stop" ]; do
 		tryboot=0
 		if [ -f "$RUN/serial.log" ]; then
-			grep -aq "Restarting system with command '0 tryboot'" "$RUN/serial.log" && tryboot=1
-			cat "$RUN/serial.log" >> "$RUN/console.log"
-			if grep -aq "reboot: Power down" "$RUN/serial.log"; then
-				rm -f "$RUN/serial.log"
+			# Moved first: the specs read both logs and must not count a line twice.
+			mv "$RUN/serial.log" "$RUN/serial.done"
+			grep -aq "Restarting system with command '0 tryboot'" "$RUN/serial.done" && tryboot=1
+			cat "$RUN/serial.done" >> "$RUN/console.log"
+			if grep -aq "reboot: Power down" "$RUN/serial.done"; then
+				rm -f "$RUN/serial.done"
 				echo "$(date -Is) powered off" >> "$RUN/boots.log"
 				break
 			fi
-			rm -f "$RUN/serial.log"
+			rm -f "$RUN/serial.done"
 		fi
 
 		rm -f "$RUN/boot.vfat"

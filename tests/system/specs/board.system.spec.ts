@@ -22,7 +22,7 @@ test('a power cut is an unclean boot: counted, and the board comes back to its n
   await expect.poll(bootCount, { message: 'booted again', timeout: 5 * 60_000, intervals: [3000] }).toBe(n + 1);
   await waitForBoard();
 
-  expect(await lastBootRecord()).toMatch(/unclean=1/);
+  expect(await lastBootRecord()).toMatch(/unclean=1 .*reason=power-loss/);
   expect(Number(await sysinfo('unclean_resets'))).toBe(before + 1);
   await waitForWifi(request, { mode: 'connected', ssid: 'home', internet: true });
 });
@@ -35,13 +35,23 @@ test('a remote reboot is answered, then the board shuts down cleanly and comes b
   await expect.poll(bootCount, { message: 'booted again', timeout: 5 * 60_000, intervals: [3000] }).toBe(n + 1);
   await waitForBoard();
 
-  expect(await lastBootRecord()).toMatch(/unclean=0/);
+  expect(await lastBootRecord()).toMatch(/unclean=0 reason=remote/);
   expect((await boots()).at(-1)).toMatch(/from=config\.txt$/);
   await expect.poll(async () => (await server.state()).connectedFrames, { message: 'frame back on the server', timeout: 5 * 60_000 })
     .toBeGreaterThan(0);
   const again = await server.sendCommand('reboot');
   expect((await server.expectCommandResult(again, 'rejected')).reason).toMatch(/less than 30 minutes ago/);
   await onBoard('rm -f /data/shareframe/remote-reboot-at');
+});
+
+test('the weekly restart is a clean boot that names itself', async ({ request }) => {
+  const n = await bootCount();
+  await onBoard('MIN_UPTIME=0 shareframe-weekly-restart');
+  await expect.poll(bootCount, { message: 'booted again', timeout: 5 * 60_000, intervals: [3000] }).toBe(n + 1);
+  await waitForBoard();
+
+  expect(await lastBootRecord()).toMatch(/unclean=0 reason=weekly/);
+  await waitForWifi(request, { mode: 'connected', ssid: 'home', internet: true });
 });
 
 test('the services page shows what s6 supervises on the board', async ({ board }) => {

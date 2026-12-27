@@ -27,8 +27,13 @@ test('the frame joins its saved network and reaches the server through it', asyn
   // The display keeps the setup screen's 10-minute window only for a frame that was set up.
   expect((await onBoard('cat /data/shareframe/wifi-joined')).toString().trim()).toMatch(/^\d+$/);
   // Where ping is blocked, the heartbeat's mark of the last server contact proves the internet.
-  const mark = Number((await onBoard('cat /run/shareframe/backend-ok')).toString().trim());
-  expect(Math.abs(mark - Number((await onBoard('date +%s')).toString().trim()))).toBeLessThan(120);
+  // A mark from before NTP corrected the clock is replaced by the next beat.
+  await expect
+    .poll(async () => {
+      const [mark, now] = (await onBoard('cat /run/shareframe/backend-ok; date +%s')).toString().trim().split('\n').map(Number);
+      return Math.abs(mark - now);
+    }, { message: 'fresh mark of the last server contact', timeout: 90_000 })
+    .toBeLessThan(120);
 });
 
 test('without its network the frame opens the hotspot, and a phone on it sets up a new network', async ({ page, request }) => {

@@ -96,3 +96,6 @@ releases/*
 !releases/example/
 !releases/example/**
 !releases/README
+
+# 3d print files
+*.FCBak

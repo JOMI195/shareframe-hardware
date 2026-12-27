@@ -16,6 +16,7 @@ RUN_DIR="${RUN_DIR:-/run/shareframe}"
 SVC="${SVC:-/run/service}"
 DATA_MNT="${DATA_MNT:-/data}"
 ROOT_MNT="${ROOT_MNT:-/}"
+HEALTH_STALE_S="${HEALTH_STALE_S:-300}"
 
 emit() { printf '%s=%s\n' "$1" "$2"; }
 
@@ -54,14 +55,18 @@ fi
 # --- device power-cycle count (persisted across boots by shareframe-boot-count) ---
 [ -r $DATA_DIR/boot_count ] && emit boot_count "$(cat $DATA_DIR/boot_count 2>/dev/null)"
 
-# --- overall health (published by shareframe-health: ok|warn|critical) ---
-[ -r $RUN_DIR/health ] && emit health_state "$(cat $RUN_DIR/health 2>/dev/null)"
+# --- overall health (published by shareframe-health: ok|warn|critical; stale once it stopped publishing) ---
+stale=
+seen=$(cat "$RUN_DIR/health_uptime" 2>/dev/null)
+up=$(cut -d. -f1 "$PROC/uptime" 2>/dev/null)
+case "$seen" in ''|*[!0-9]*) ;; *) [ "$((${up:-0} - seen))" -gt "$HEALTH_STALE_S" ] && stale=stale ;; esac
+[ -r $RUN_DIR/health ] && emit health_state "${stale:-$(cat $RUN_DIR/health 2>/dev/null)}"
 
 # --- per-check health + fault counters (shareframe-health, service-finish, boot-event) ---
 HJSON=$RUN_DIR/health.json
 for c in oom temp disk; do
 	s=$(sed -n "s/.*\"$c\":\"\([a-z]*\)\".*/\1/p" "$HJSON" 2>/dev/null)
-	[ -n "$s" ] && emit "health_$c" "$s"
+	[ -n "$s" ] && emit "health_$c" "${stale:-$s}"
 done
 count() { v=$(cat "$1" 2>/dev/null); case "$v" in ''|*[!0-9]*) v=0 ;; esac; echo "$v"; }
 emit crash_count    "$(count $DATA_DIR/crash_count)"

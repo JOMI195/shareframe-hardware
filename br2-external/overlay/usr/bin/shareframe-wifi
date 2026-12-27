@@ -93,9 +93,10 @@ rewrite_block() {
 		/^[[:space:]]*network=[{]/ { b++; inb = 1; buf = $0 "\n"; next }
 		inb {
 			mine = (b - 1 == n)
-			if (mine && op != "drop" && $0 ~ /^[[:space:]]*(psk|key_mgmt)=/) next
+			if (mine && op != "drop" && $0 ~ /^[[:space:]]*(psk|key_mgmt|scan_ssid)=/) next
 			if (mine && op == "psk" && $0 ~ /^[[:space:]]*}/) buf = buf "\tpsk=" hash "\n"
 			if (mine && op == "open" && $0 ~ /^[[:space:]]*}/) buf = buf "\tkey_mgmt=NONE\n"
+			if (mine && op != "drop" && $0 ~ /^[[:space:]]*}/) buf = buf "\tscan_ssid=1\n"
 			buf = buf $0 "\n"
 			if ($0 ~ /^[[:space:]]*}/) { inb = 0; if (!(mine && op == "drop")) printf "%s", buf }
 			next
@@ -157,7 +158,7 @@ add_offline() { # <ssid> <psk hash, empty for an open network>
 	[ -f "$CONF" ] || die "offline add: $CONF missing"
 	if [ -z "$2" ]; then auth="key_mgmt=NONE"; else auth="psk=$2"; fi
 	# Hex, so no SSID can break out of its block.
-	printf '\nnetwork={\n\tssid=%s\n\t%s\n}\n' "$(to_hex "$ssid")" "$auth" >> "$CONF"
+	printf '\nnetwork={\n\tssid=%s\n\t%s\n\tscan_ssid=1\n}\n' "$(to_hex "$ssid")" "$auth" >> "$CONF"
 	printf 'added network (offline) ssid=%s\n' "$ssid"
 }
 
@@ -192,6 +193,8 @@ cmd_add() {
 		# Hex: no character of the SSID can end the argument early.
 		wpa_ok set_network "$id" ssid "$(to_hex "$ssid")" >/dev/null
 	fi
+	# Probes by name: finds a hidden network, and one whose beacons a weak link misses.
+	wpa_ok set_network "$id" scan_ssid 1 >/dev/null
 
 	if [ -z "$hash" ]; then
 		wpa_ok set_network "$id" key_mgmt NONE >/dev/null

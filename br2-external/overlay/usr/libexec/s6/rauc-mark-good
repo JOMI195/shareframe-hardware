@@ -50,5 +50,6 @@ booted=$(shareframe-slot booted)
 	done
 	echo "rauc-mark-good: health gate not reached in ${DEADLINE}s; rebooting to roll back"
 	shareframe-event update "commit gate not reached in ${DEADLINE}s; rolling back"
+	shareframe-restart-reason set update-rollback
 	reboot
 ) &

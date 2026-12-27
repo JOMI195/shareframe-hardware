@@ -337,6 +337,10 @@ A pending (uncommitted) update is discarded — intended.
   signed with the old key), only then sign with the new key.
 - **Bootloader/firmware (p1)** is never touched by updates; change it only
   deliberately via a `post.sh` hook.
+- **Boot settings** belong to the release: change them in `br2-external/board/raspberrypi0w/config.txt`.
+  Every update writes that file to `tryboot.txt` for the trial boot; the commit moves it to
+  `config.txt`, a rollback leaves `config.txt` as it was. Settings edited by hand on a frame last
+  until its next update.
 - An unconfirmed (pending) update blocks further updates until committed or rolled
   back — shown as "confirming update".
 - The compatible string is hard-wired (system.conf ↔ manifest); RAUC refuses

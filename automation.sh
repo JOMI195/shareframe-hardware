@@ -393,7 +393,10 @@ function clean() {
         rm -f "build/$TOOLCHAIN_NAME.tar.xz"
     fi
 
-    rm -rf artifacts/ build/buildroot/output/
+    # artifacts/ holds the signed releases; never delete it here.
+    [ "$mode" = "linux" ] && return 0
+
+    rm -rf build/buildroot/output/
     rm -f build/buildroot-*.tar.gz build/buildroot-*.tar.gz.sign
 
     echo "=== Remove module build artifacts ==="

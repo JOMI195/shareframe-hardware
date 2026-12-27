@@ -1,5 +1,8 @@
 #!/bin/sh
 # Bare "shutdown" = poweroff now; with args = sysv-style s6-linux-init-shutdown.
-[ $# -eq 0 ] && echo "Shutting down..." && exec s6-linux-init-shutdown -p now
+if [ $# -eq 0 ]; then
+	shareframe-restart-reason set shutdown
+	set -- -p now
+fi
 echo "Shutting down..."
 exec s6-linux-init-shutdown "$@"
