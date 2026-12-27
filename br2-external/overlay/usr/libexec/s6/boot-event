@@ -24,7 +24,9 @@ else
 	write_durable "$D/unclean_resets" "$((n + 1))"
 fi
 rm -f "$D/clean-shutdown"
-rsts=$(dmesg 2>/dev/null | sed -n 's/.*bcm2835-wdt: reset status \(0x[0-9a-f]*\).*/\1/p' | tail -n 1)
+# The firmware clears the register and hands its value over in the device tree.
+rsts=$(od -An -tx1 "$PROC/device-tree/chosen/bootloader/rsts" 2>/dev/null | tr -d ' \n')
+rsts=${rsts:+0x$rsts}
 
 # pstore keeps the last boot's console, panic and pmsg across a warm reset only.
 pstore=

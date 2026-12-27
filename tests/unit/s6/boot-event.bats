@@ -12,10 +12,14 @@ setup() {
 	echo 5 > "$DATA_DIR/boot_count"
 	stub shareframe-event
 	stub mount
-	quiet_stub dmesg ''
 }
 
 boot() { "$S6/boot-event"; }
+
+rsts() { # what the firmware read from the chip's reset status, 4 hex bytes
+	mkdir -p "$PROC/device-tree/chosen/bootloader"
+	echo "$1" | xxd -r -p > "$PROC/device-tree/chosen/bootloader/rsts"
+}
 
 @test "a clean shutdown before: a clean boot, the marker consumed" {
 	: > "$DATA_DIR/clean-shutdown"
@@ -56,7 +60,7 @@ boot() { "$S6/boot-event"; }
 }
 
 @test "the chip's reset status is recorded after a clean and an unclean stop" {
-	quiet_stub dmesg 'echo "[    1.2] bcm2835-wdt bcm2835-wdt: reset status 0x00001020"'
+	rsts 00001020
 	: > "$DATA_DIR/clean-shutdown"
 	boot
 	assert_called 'shareframe-event boot version=1.4.0 slot=A boot_count=5 unclean=0 reason=unknown rsts=0x00001020'
@@ -79,9 +83,9 @@ reason() { # the reason in the last boot event
 @test "an unclean stop is a kernel crash, the watchdog or the power" {
 	echo 'Kernel panic - not syncing' > "$PSTORE/dmesg-ramoops-0"
 	assert_equal "$(reason)" kernel-crash
-	quiet_stub dmesg 'echo "bcm2835-wdt bcm2835-wdt: reset status 0x00001020"'
+	rsts 00001020
 	assert_equal "$(reason)" watchdog
-	quiet_stub dmesg 'echo "bcm2835-wdt bcm2835-wdt: reset status 0x00001000"'
+	rsts 00001000
 	echo log > "$PSTORE/console-ramoops-0"
 	assert_equal "$(reason)" power-loss
 }
