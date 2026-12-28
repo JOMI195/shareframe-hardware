@@ -1,0 +1,27 @@
+#!/bin/sh
+# The commit gate starts only once /data is open. A trial boot that never gets there restarts
+# into the committed slot; needs nothing from /data and waits for no service. Backgrounded.
+set -u
+BACKEND="${BACKEND:-/usr/lib/rauc/tryboot-backend}"
+RUN_DIR="${RUN_DIR:-/run/shareframe}"
+KMSG="${KMSG:-/dev/kmsg}"
+DEADLINE="${DEADLINE:-600}"   # seconds, longer than all repairs of /data together
+
+booted=$(shareframe-slot booted)
+committed=$("$BACKEND" get-primary) || exit 0
+[ -n "$booted" ] && [ -n "$committed" ] && [ "$booted" != "$committed" ] || exit 0
+
+(
+	waited=0
+	while [ "$waited" -lt "$DEADLINE" ]; do
+		[ -f "$RUN_DIR/commit-gate" ] && exit 0
+		sleep 5
+		waited=$((waited + 5))
+	done
+	echo "trial-guard: slot $booted never reached the commit gate; back to $committed" > "$KMSG"
+	# An orderly shutdown would wait for the service that is stuck.
+	sync &
+	sleep 3
+	reboot -f
+) </dev/null >/dev/null 2>&1 &
+exit 0

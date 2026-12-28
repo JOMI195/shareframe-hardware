@@ -50,4 +50,5 @@ shareframe-update
 shareframe-health
 boot-complete
 startup-speed
+trial-guard
 wait-wifi-settled

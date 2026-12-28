@@ -101,3 +101,9 @@ verdict() {
 	assert_called 'shareframe-update-verify check'
 	refute_called 'shareframe-update-verify restore'
 }
+
+@test "tells the trial guard that the gate has taken over" {
+	trial ok false no
+	"$GATE" >/dev/null 2>&1
+	assert_file_exists "$RUN_DIR/commit-gate"
+}
