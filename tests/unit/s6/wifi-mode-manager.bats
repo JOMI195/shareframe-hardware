@@ -130,6 +130,27 @@ in_hotspot() {
 	eventually 10 is json wrong_password last_failed_reason
 }
 
+# wpa_supplicant blocks a network for some seconds only after it refused the password.
+@test "a refused password is named even when the block has just run out" {
+	seen home -40 '[WPA2-PSK-CCMP][ESS]'
+	echo '[TEMP-DISABLED]' > "$T/ctl/flags"
+	quiet_stub sleep "[ \"\$1\" != 2 ] || rm -f '$T/ctl/flags'; exec /usr/bin/sleep 0.03"
+	start
+	eventually 10 is mode ap
+	eventually 10 is json wrong_password last_failed_reason
+}
+
+@test "a refusal from before a join that worked is not blamed for losing the network" {
+	seen home -40 '[WPA2-PSK-CCMP][ESS]'
+	echo '[TEMP-DISABLED]' > "$T/ctl/flags"
+	quiet_stub sleep "[ \"\$1\" != 2 ] || echo x >> '$T/ctl/n'
+case \$(wc -l < '$T/ctl/n') in 1) rm -f '$T/ctl/flags'; touch '$T/ctl/assoc' ;; 2) rm -f '$T/ctl/assoc' ;; esac
+exec /usr/bin/sleep 0.03"
+	start
+	eventually 10 is mode ap
+	eventually 10 is json not_joined last_failed_reason
+}
+
 @test "a saved network out of reach is named" {
 	seen neighbour -40 '[WPA2-PSK-CCMP][ESS]'
 	start
