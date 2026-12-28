@@ -169,7 +169,7 @@ display, hwsim and bridge in the kernel, iproute2). The firmware stand-in adds
 | `update bundle <version> --foreign-key` | the same build signed with a key made in the cache, which the board does not trust |
 | `update bundle <version> --with-migration` | an image carrying `fixtures/990-sim-break-data.sh`, a migration that deletes what `/data/shareframe/sim-break` names, once (only this build has it) |
 | `update offer <version> [--corrupt] [--criticality C]` | the fake server offers it; install from the dashboard or `POST /api/system/updates/perform-update` |
-| `update break-trial` | the next trial boot panics, so the update rolls back |
+| `update break-trial` | the system of the next trial boot cannot be mounted, so the kernel panics and the update rolls back |
 | `update stick-trial` | the next trial boot never gets `/data` open, so the trial guard restarts it (after one minute instead of ten) |
 | `update power-cut` | pulls the plug: QEMU dies without a shutdown and the board boots again |
 | `deploy` | builds the working tree of both repos into a bundle and installs it with RAUC: the real update path, no copied binaries |

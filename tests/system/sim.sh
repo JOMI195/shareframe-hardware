@@ -148,6 +148,14 @@ cmd_build() {
 # Opening /data never ends, and the trial guard waits one minute instead of ten.
 STUCK_TRIAL="rdinit=/bin/sh -- -c \"sed '/^exec switch_root/i echo sleep 99999 > /newroot/usr/libexec/s6/mount-data; sed -i s/:-600}/:-60}/ /newroot/usr/libexec/s6/trial-guard' /init > /stuck; . /stuck\""
 
+# The slot's system can no longer be mounted, like after a failed write or on a bad card.
+wipe_slot() { # <A|B>
+	local n=1 start
+	[ "$1" = A ] || n=2
+	start="$(sfdisk -J "$IMAGE" | jq -r ".partitiontable.partitions[$n].start")"
+	qemu-io -f qcow2 -c "write -q -P 0 $((start * 512)) 4096" "$RUN/sd.qcow2"
+}
+
 # Wipes the entries of the folder holding the SIMLOST- files on /data: files nothing leads to.
 lose_files() {
 	local start block
@@ -194,7 +202,7 @@ firmware() {
 
 		append="$(tr -d '\r\n' < "$RUN/boot/cmdline.txt") $SIM_ARGS"
 		if [ "$tryboot" = 1 ] && take break-trial; then
-			append="$append rdinit=/sim-broken-trial"
+			wipe_slot "$prefix"
 		fi
 		if [ "$tryboot" = 1 ] && take stick-trial; then
 			append="$append $STUCK_TRIAL"
@@ -473,7 +481,7 @@ cmd_update() {
 		break-trial)
 			running || die "not up"
 			touch "$RUN/break-trial"
-			echo "the next trial boot panics" ;;
+			echo "the next trial boot cannot mount its system" ;;
 		stick-trial)
 			running || die "not up"
 			touch "$RUN/stick-trial"
