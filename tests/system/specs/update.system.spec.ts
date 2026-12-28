@@ -93,7 +93,7 @@ test('a release that does not come up rolls back to the slot it came from', asyn
   expect(await bootedSlot()).toBe(slot);
   expect(await installedVersion()).toBe(version);
   await expect.poll(pendingSlot, { message: 'the failed slot is no longer pending' }).toBe('');
-  expect(await powerSettings()).toEqual({ config: 'over_voltage=2', tryboot: 'gpio=18=op,dh' });
+  expect(await powerSettings()).toEqual({ config: 'over_voltage=2', tryboot: '' });
 });
 
 test('a release installs into the other slot, boots once on trial and is committed', async ({ page, board, server }) => {
@@ -107,7 +107,7 @@ test('a release installs into the other slot, boots once on trial and is committ
   expect(await installedVersion()).toBe(VERSION);
   expect(await lastBootRecord()).toMatch(/unclean=0 reason=update/);
   await expect.poll(pendingSlot, { message: 'rauc-mark-good committed the slot', timeout: 10 * 60_000 }).toBe('');
-  expect(await powerSettings()).toEqual({ config: 'gpio=18=op,dh', tryboot: 'gpio=18=op,dh' });
+  expect(await powerSettings()).toEqual({ config: '', tryboot: '' });
   await expect
     .poll(async () => (await server.state()).heartbeats.at(-1), { message: 'heartbeat from the new release', timeout: 120_000 })
     .toMatchObject({ version: VERSION, boot_slot: other });
@@ -139,7 +139,7 @@ test('a release whose migration deletes the identity, the database and the Wi-Fi
   expect((await onBoard('test -e /data/shareframe/sim-break && echo still || echo ran')).toString().trim()).toBe('ran');
   await expect.poll(pendingSlot, { message: 'committed', timeout: 10 * 60_000 }).toBe('');
   expect(await installedVersion()).toBe(BROKEN);
-  expect(await powerSettings()).toEqual({ config: 'gpio=18=op,dh', tryboot: 'gpio=18=op,dh' });
+  expect(await powerSettings()).toEqual({ config: '', tryboot: '' });
   expect(JSON.parse((await onBoard('cat /data/shareframe/update-verify/last.json')).toString()))
     .toMatchObject({ secrets: 'restored', db: 'restored', wpa_supplicant: 'restored', result: 'ok', to_version: BROKEN });
 

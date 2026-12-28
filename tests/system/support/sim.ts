@@ -167,7 +167,7 @@ export const powerSettings = async () => ({
   tryboot: await managedLines('tryboot.txt'),
 });
 
-/** Puts the boot settings back to those of 8.2.11: higher voltage, panel power left to the app. */
+/** Puts the boot settings back to those of 8.2.11, with the higher voltage. */
 export async function restoreOldPowerSettings() {
   await onBootPartition('rw', "for f in /tmp/p1/config.txt /tmp/p1/tryboot.txt; do sed -i '/^over_voltage=/d;/^gpio=/d' $f; echo over_voltage=2 >> $f; done");
 }
