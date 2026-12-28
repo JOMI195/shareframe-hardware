@@ -72,3 +72,9 @@ streak() { [ "$(cat "$DATA_DIR/short_boots")" = "$1" ]; }
 	synced 1
 	synced 2
 }
+
+@test "that safe mode cleared the panel is on the card too, so a loop does not power it again" {
+	sync_records "$DATA_DIR/safe-mode-cleared"
+	for _ in 1 2 3 4 5; do boot; done
+	synced 1
+}
