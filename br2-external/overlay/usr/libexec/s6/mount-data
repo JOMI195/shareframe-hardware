@@ -1,29 +1,49 @@
 #!/bin/sh
-# Mount /data (f2fs p6). Repair before mount; never wipe a repairable fs.
+# Mount /data (f2fs p6). Repair before mount; format only what never mounts.
 set -e
-DEV=/dev/mmcblk0p6
-MNT=/data
+DEV="${DEV:-/dev/mmcblk0p6}"
+MNT="${MNT:-/data}"
+CONSOLE="${CONSOLE:-/dev/console}"
+RETRY_DELAY="${RETRY_DELAY:-2}"
 OPTS="noatime,errors=remount-ro,flush_merge,fsync_mode=strict"
 
 mkdir -p "${MNT}"
 
 format() { mkfs.f2fs -f -l data -O extra_attr,inode_checksum,sb_checksum "${DEV}"; }
+mount_it() { mount -t f2fs -o "${OPTS}" "${DEV}" "${MNT}"; }
 
-fsck.f2fs -a "${DEV}" >/dev/null 2>&1 || format
+# fsck exits 1 when it corrected all errors, that is a success.
+check() {
+	rc=0
+	fsck.f2fs "$@" "${DEV}" >/dev/null 2>&1 || rc=$?
+	[ "$rc" -le 1 ]
+}
 
-if ! mount -t f2fs -o "${OPTS}" "${DEV}" "${MNT}"; then
-	fsck.f2fs -f -y "${DEV}" >/dev/null 2>&1 || true
-	mount -t f2fs -o "${OPTS}" "${DEV}" "${MNT}" || { format; mount -t f2fs -o "${OPTS}" "${DEV}" "${MNT}"; }
-fi
+lost=
+check -a || check -f -y || true
+tries=1
+until mount_it; do
+	if [ "$tries" -gt 3 ]; then
+		format
+		mount_it
+		lost=1
+		break
+	fi
+	sleep "${RETRY_DELAY}"
+	check -f -y || true
+	tries=$((tries + 1))
+done
 
 # Factory reset (shareframe-factory-reset): wipe /data; seeds repopulate later.
 if [ -f "${MNT}/.factory-reset" ]; then
-	echo "mount-data: factory reset — wiping /data" > /dev/console
+	echo "mount-data: factory reset — wiping /data" > "${CONSOLE}"
 	umount "${MNT}"
 	format
-	mount -t f2fs -o "${OPTS}" "${DEV}" "${MNT}"
+	mount_it
 fi
 
 mkdir -p "${MNT}/dropbear" "${MNT}/services" "${MNT}/rauc" "${MNT}/updates"
 # fake-hwclock is a FILE, not a dir — heal old layouts
 [ -d "${MNT}/fake-hwclock" ] && rmdir "${MNT}/fake-hwclock" 2>/dev/null || true
+
+[ -z "${lost}" ] || DATA_DIR="${MNT}/shareframe" shareframe-event data "partition was beyond repair and has been formatted, settings and pictures are lost"
