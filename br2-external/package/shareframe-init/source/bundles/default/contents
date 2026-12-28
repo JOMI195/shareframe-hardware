@@ -49,3 +49,5 @@ shareframe-heartbeat
 shareframe-update
 shareframe-health
 boot-complete
+startup-speed
+wait-wifi-settled

@@ -51,6 +51,8 @@ depends_on() { deps "$1" | grep -qx "$2" || fail "$1 does not depend on $2"; }
 	depends_on boot-event shareframe-boot-count
 	depends_on rauc-mark-good rauc-reconcile
 	depends_on dropbear setup-usb0
+	depends_on shareframe-display wait-wifi-settled
+	depends_on wait-wifi-settled load-brcmfmac
 }
 
 @test "an up or run script calls only image scripts that exist and can run" {
