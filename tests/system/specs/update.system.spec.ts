@@ -153,5 +153,7 @@ test('a release whose migration deletes the identity, the database and the Wi-Fi
   expect((await onBoard('cat /data/wifi/wpa_supplicant.conf')).toString()).toContain('office');
   await onBoard('shareframe-wifi del office >/dev/null');
   await owner.login();
+  // The display starts up to 15 s after the dashboard, it waits for the Wi-Fi join.
+  await expect.poll(() => owner.slideshowStatus().then(() => true, () => false), { message: 'display answers', timeout: 60_000 }).toBe(true);
   await owner.post('/api/frame/slideshow/interval', { interval_seconds: 900 });
 });
