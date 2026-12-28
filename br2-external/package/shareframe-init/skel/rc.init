@@ -22,4 +22,5 @@ ln -sf /run/lock /var/lock
 hostname -F /etc/hostname
 
 s6-rc-init -c /etc/s6-rc/compiled -l /run/s6-rc /run/service
-s6-rc -u change default
+# No input: a tool that asks a question must not wait on the console for an answer.
+s6-rc -u change default </dev/null

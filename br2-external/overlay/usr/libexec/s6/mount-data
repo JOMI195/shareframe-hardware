@@ -5,6 +5,7 @@ DEV="${DEV:-/dev/mmcblk0p6}"
 MNT="${MNT:-/data}"
 CONSOLE="${CONSOLE:-/dev/console}"
 RETRY_DELAY="${RETRY_DELAY:-2}"
+FSCK_LIMIT="${FSCK_LIMIT:-90}"
 OPTS="noatime,errors=remount-ro,flush_merge,fsync_mode=strict"
 
 mkdir -p "${MNT}"
@@ -12,10 +13,11 @@ mkdir -p "${MNT}"
 format() { mkfs.f2fs -f -l data -O extra_attr,inode_checksum,sb_checksum "${DEV}"; }
 mount_it() { mount -t f2fs -o "${OPTS}" "${DEV}" "${MNT}"; }
 
-# fsck exits 1 when it corrected all errors, that is a success.
+# fsck exits 1 when it corrected all errors, that is a success. Even with -a and -y it asks
+# whether to restore lost files; unanswered, it would hold up the boot forever.
 check() {
 	rc=0
-	fsck.f2fs "$@" "${DEV}" >/dev/null 2>&1 || rc=$?
+	echo n | timeout -k 5 "${FSCK_LIMIT}" fsck.f2fs "$@" "${DEV}" >/dev/null 2>&1 || rc=$?
 	[ "$rc" -le 1 ]
 }
 

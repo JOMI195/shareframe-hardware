@@ -274,6 +274,9 @@ function buildroot() {
 
     make -C "$src_dir" olddefconfig
     dirclean_reconfigured_packages "$src_dir"
+    # busybox has a config file of its own, which Buildroot does not compare either.
+    cmp -s br2-external/configs/busybox.conf "$src_dir/output/.busybox.conf.built" \
+        || make -C "$src_dir" busybox-dirclean
 
     echo "=== Build Buildroot ==="
     # Drop stale config overlays before reinstall
@@ -289,6 +292,7 @@ function buildroot() {
 
     make -C "$src_dir" -j"$(nproc)"
     cp "$src_dir/.config" "$src_dir/output/.config.built"
+    cp br2-external/configs/busybox.conf "$src_dir/output/.busybox.conf.built"
 
     echo "=== Extract generated files ==="
     local img="$src_dir/output/images"

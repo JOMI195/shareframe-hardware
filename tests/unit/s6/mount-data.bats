@@ -49,3 +49,18 @@ mount_data() { "$S6/mount-data"; }
 	assert_called mkfs.f2fs
 	refute_called shareframe-event
 }
+
+@test "the question the repair tool asks despite -y is answered with no" {
+	stub fsck.f2fs "read -r answer; echo \"\$answer\" >> '$T/answers'; [ \"\$answer\" = n ]"
+	mount_data
+	assert_equal "$(sort -u "$T/answers")" n
+	refute_called mkfs.f2fs
+}
+
+@test "a repair that never ends is stopped, and what mounts is kept" {
+	assert_exists /opt/busybox/bin/timeout   # the image has no other one
+	export FSCK_LIMIT=1
+	stub fsck.f2fs 'exec sleep 60'
+	run -0 timeout 20 "$S6/mount-data"
+	refute_called mkfs.f2fs
+}
