@@ -1,8 +1,8 @@
 import { BoardApi, onBoard } from '@board/board';
 import { signIn } from '@board/fixtures';
 import {
-  bootedSlot, boots, breakNextTrial, powerSettings, expect, restoreOldPowerSettings, installedVersion, lastBootRecord, pendingSlot, rebootCleanly,
-  resetWorld, test, waitForBoard, waitForWifi,
+  bootedSlot, boots, breakNextTrial, consoleLog, powerSettings, expect, restoreOldPowerSettings, installedVersion, lastBootRecord, pendingSlot, rebootCleanly,
+  resetWorld, stickNextTrial, test, waitForBoard, waitForWifi,
 } from '../support/sim';
 
 // A real bundle from `tests/system/sim.sh update bundle <version>`; `sim.sh test` builds it when missing.
@@ -94,6 +94,23 @@ test('a release that does not come up rolls back to the slot it came from', asyn
   expect(await installedVersion()).toBe(version);
   await expect.poll(pendingSlot, { message: 'the failed slot is no longer pending' }).toBe('');
   expect(await powerSettings()).toEqual({ config: 'over_voltage=2', tryboot: '' });
+});
+
+test('a release that never gets the data partition open rolls back without anyone unplugging it', async ({ board, server }) => {
+  const slot = await bootedSlot();
+  const version = await installedVersion();
+
+  await stickNextTrial();
+  await install(board, server);
+  await waitForBoard();
+
+  expect((await boots()).slice(-2).map((b) => b.replace(/^boot \d+ /, ''))).toEqual([
+    `slot=${slot === 'A' ? 'B' : 'A'} from=tryboot.txt`,
+    `slot=${slot} from=config.txt`,
+  ]);
+  expect(await consoleLog()).toMatch(/trial-guard: slot [AB] never reached the commit gate/);
+  expect(await installedVersion()).toBe(version);
+  await expect.poll(pendingSlot, { message: 'the failed slot is no longer pending' }).toBe('');
 });
 
 test('a release installs into the other slot, boots once on trial and is committed', async ({ page, board, server }) => {

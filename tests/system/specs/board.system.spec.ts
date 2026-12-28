@@ -1,7 +1,7 @@
 import { onBoard } from '@board/board';
 import { signIn } from '@board/fixtures';
 import {
-  boots, consoleLog, expect, rebootCleanly, lastBootRecord, powerCut, resetWorld, sysinfo, test, waitForBoard, waitForWifi, world,
+  boots, consoleLog, expect, rebootCleanly, lastBootRecord, loseFilesBeforeNextBoot, powerCut, resetWorld, sysinfo, test, waitForBoard, waitForWifi, world,
 } from '../support/sim';
 
 // The board's own life on the real image: power, remote commands, its services and its
@@ -104,4 +104,21 @@ test('a crash counted right before a power cut is still counted', async () => {
   await expect.poll(bootCount, { message: 'booted again', timeout: 5 * 60_000, intervals: [3000] }).toBe(n + 1);
   await waitForBoard();
   expect(Number(await sysinfo('crash_count'))).toBe(before + 1);
+});
+
+// The repair tool asks whether to restore such files, and nobody is there to answer.
+test('a damaged data partition is repaired on its own and keeps everything else', async ({ request }) => {
+  await onBoard('echo kept > /data/shareframe/sim-kept; mkdir -p /data/sim-lost && cd /data/sim-lost && '
+    + 'i=0; while [ $i -lt 300 ]; do echo x > SIMLOST-$i; i=$((i+1)); done; sync; f2fs_io shutdown 4 /data; sync');
+  const n = await bootCount();
+  await loseFilesBeforeNextBoot();
+  await powerCut();
+  await expect.poll(bootCount, { message: 'booted again', timeout: 5 * 60_000, intervals: [3000] }).toBe(n + 1);
+  await waitForBoard();
+
+  expect((await onBoard('cat /data/shareframe/sim-kept')).toString().trim()).toBe('kept');
+  expect((await onBoard('ls /data/sim-lost | wc -l')).toString().trim()).toBe('0');
+  expect((await onBoard("shareframe-event --since 0 | grep -c 'beyond repair' || true")).toString().trim()).toBe('0');
+  await waitForWifi(request, { mode: 'connected', ssid: 'home', internet: true });
+  await onBoard('rm -rf /data/sim-lost /data/shareframe/sim-kept');
 });

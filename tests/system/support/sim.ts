@@ -89,6 +89,16 @@ export async function breakNextTrial() {
   await request('break-trial');
 }
 
+/** Makes the next trial boot hang while it opens /data; its trial guard then waits one minute, not ten. */
+export async function stickNextTrial() {
+  await request('stick-trial');
+}
+
+/** Before the next boot, the files called SIMLOST- on /data lose their folder's entries. */
+export async function loseFilesBeforeNextBoot() {
+  await request('lose-files');
+}
+
 /** Waits until the board answers on ssh and sim.sh has put its routers back after the boot. */
 export async function waitForBoard(timeout = 10 * 60_000) {
   await expect

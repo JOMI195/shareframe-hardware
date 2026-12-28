@@ -145,6 +145,23 @@ cmd_build() {
 
 # ---- firmware stand-in: picks the slot, boots it, and starts over on every reboot
 
+# Opening /data never ends, and the trial guard waits one minute instead of ten.
+STUCK_TRIAL="rdinit=/bin/sh -- -c \"sed '/^exec switch_root/i echo sleep 99999 > /newroot/usr/libexec/s6/mount-data; sed -i s/:-600}/:-60}/ /newroot/usr/libexec/s6/trial-guard' /init > /stuck; . /stuck\""
+
+# Wipes the entries of the folder holding the SIMLOST- files on /data: files nothing leads to.
+lose_files() {
+	local start block
+	start="$(sfdisk -J "$IMAGE" | jq -r '.partitiontable.partitions[5].start')"
+	qemu-img dd -f qcow2 -O raw bs=512 skip="$start" if="$RUN/sd.qcow2" of="$RUN/data.raw" >/dev/null
+	LC_ALL=C grep -aobF SIMLOST- "$RUN/data.raw" \
+		| awk -F: '{ n[int($1 / 4096)]++ } END { for (b in n) if (n[b] > 20) print b }' > "$RUN/lost-blocks"
+	while read -r block; do
+		echo "write -q -P 0 $((start * 512 + block * 4096)) 4096"
+	done < "$RUN/lost-blocks" | qemu-io -f qcow2 "$RUN/sd.qcow2"
+	echo "$(date -Is) lost the files in $(wc -l < "$RUN/lost-blocks") folder blocks" >> "$RUN/boots.log"
+	rm -f "$RUN/data.raw" "$RUN/lost-blocks"
+}
+
 firmware() {
 	local start size tryboot cfg prefix append n=0 qpid
 	read -r start size < "$RUN/boot-part"
@@ -179,6 +196,10 @@ firmware() {
 		if [ "$tryboot" = 1 ] && take break-trial; then
 			append="$append rdinit=/sim-broken-trial"
 		fi
+		if [ "$tryboot" = 1 ] && take stick-trial; then
+			append="$append $STUCK_TRIAL"
+		fi
+		take lose-files && lose_files
 		n=$((n + 1))
 		echo "$(date -Is) boot $n slot=$prefix from=$cfg" >> "$RUN/boots.log"
 
@@ -235,7 +256,7 @@ post() { # <path> [json]
 # ---- lifecycle
 
 cmd_up() {
-	need qemu-system-arm qemu-img mtype mcopy sfdisk jq ssh curl docker setsid socat
+	need qemu-system-arm qemu-img qemu-io mtype mcopy sfdisk jq ssh curl docker setsid socat
 	running && die "already up (sim.sh down first)"
 	[ -f "$IMAGE" ] || die "no image yet, run: sim.sh build"
 	for p in "$SSH_PORT" "$HTTP_PORT" "$SERVER_PORT"; do
@@ -453,11 +474,15 @@ cmd_update() {
 			running || die "not up"
 			touch "$RUN/break-trial"
 			echo "the next trial boot panics" ;;
+		stick-trial)
+			running || die "not up"
+			touch "$RUN/stick-trial"
+			echo "the next trial boot never gets /data open" ;;
 		power-cut)
 			running || die "not up"
 			touch "$RUN/power-cut"
 			echo "the board loses power and boots again" ;;
-		*) die "update bundle <version> [--foreign-key | --with-migration] | offer <version> [--corrupt] [--criticality C] [--notes TEXT] | break-trial | power-cut" ;;
+		*) die "update bundle <version> [--foreign-key | --with-migration] | offer <version> [--corrupt] [--criticality C] [--notes TEXT] | break-trial | stick-trial | power-cut" ;;
 	esac
 }
 
@@ -548,7 +573,7 @@ usage: tests/system/sim.sh <command>
   server ...               picture [file] [expires], remove <id>..., clear, send <json>, garbage,
                            outage on|off, unregistered on|off, disconnect [code], state, reset
   update ...               bundle <version>, offer <version> [--corrupt] [--criticality C], break-trial,
-                           power-cut (pull the plug; the board boots again)
+                           stick-trial, power-cut (pull the plug; the board boots again)
   deploy                   build the working tree into a bundle and install it with RAUC
   test [playwright args]   run tests/system/specs against the running board
   check                    list the specs in the runner: imports and types resolve, no board needed

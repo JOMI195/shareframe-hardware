@@ -170,6 +170,7 @@ display, hwsim and bridge in the kernel, iproute2). The firmware stand-in adds
 | `update bundle <version> --with-migration` | an image carrying `fixtures/990-sim-break-data.sh`, a migration that deletes what `/data/shareframe/sim-break` names, once (only this build has it) |
 | `update offer <version> [--corrupt] [--criticality C]` | the fake server offers it; install from the dashboard or `POST /api/system/updates/perform-update` |
 | `update break-trial` | the next trial boot panics, so the update rolls back |
+| `update stick-trial` | the next trial boot never gets `/data` open, so the trial guard restarts it (after one minute instead of ten) |
 | `update power-cut` | pulls the plug: QEMU dies without a shutdown and the board boots again |
 | `deploy` | builds the working tree of both repos into a bundle and installs it with RAUC: the real update path, no copied binaries |
 | `test [playwright args]` | runs `tests/system/specs` in a container against the running board |
@@ -202,7 +203,7 @@ them:
   owner in, roaming, a changed router password named as such and fixed by saving it again, an
   internet outage.
 - `update`: a corrupt bundle, one signed with a foreign key, a trial boot that fails and
-  rolls back, a real install that is committed and survives a reboot, a release whose
+  rolls back, one that never gets `/data` open and does the same, a real install that is committed and survives a reboot, a release whose
   migration deletes the identity, the database and the Wi-Fi config (the trial boot restores
   them before anything reads `/data`, the update commits, nothing is lost).
 - `clock`: NTP corrects a wrong clock and saves it; a boot without network starts from the
@@ -210,7 +211,8 @@ them:
 - `board`: a power cut (counted unclean), the restart reasons of a power cut, a remote and the weekly restart, a crash counted right before a power cut that is
   still counted after it, a remote reboot (clean, rate-limited), the
   services page against real s6, the support package, the hotspot password a phone needs,
-  `/data` grown to the end of the card on the first boot only.
+  `/data` grown to the end of the card on the first boot only, a damaged `/data` repaired
+  without anyone answering the repair tool.
 - `factory-reset`: the admin's reset wipes the owner's pictures (files too), passwords and
   networks and the ssh host key, the frame keeps its identity and its factory network; an
   owner who forgot the password resets signed out with the code from the panel; a power cut
@@ -222,6 +224,7 @@ them:
   and turns the display back on there.
 
 `support/sim.ts` has `world()`, `waitForWifi()`, slots, `boots()`, `breakNextTrial()`,
+`stickNextTrial()`, `loseFilesBeforeNextBoot()`,
 `powerCut()`, `rebootCleanly()`, `offlineNextBoot()`, `noNetworkNextBoot()`, `clockOffset()`, `sysinfo()`, `lastBootRecord()` and
 `consoleLog()`. Everything else comes from shareframe-board's `tests/e2e/support`
 through `@board/*`: `FakeServer`, `BoardApi`, `signIn`, the panel helpers. The runner mounts
