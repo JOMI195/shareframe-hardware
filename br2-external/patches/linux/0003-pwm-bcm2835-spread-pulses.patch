@@ -1,0 +1,25 @@
+From: Shareframe
+Subject: [PATCH] pwm: bcm2835: spread the pulses evenly over the period
+
+The panel's power switch is opened slowly through this channel. One long
+pulse per period opens it at once; many short ones average out in its gate.
+
+---
+--- a/drivers/pwm/pwm-bcm2835.c
++++ b/drivers/pwm/pwm-bcm2835.c
+@@ -14,7 +14,6 @@
+ #define PWM_CONTROL		0x000
+ #define PWM_CONTROL_SHIFT(x)	((x) * 8)
+ #define PWM_CONTROL_MASK	0xff
+-#define PWM_MODE		0x80		/* set timer in PWM mode */
+ #define PWM_ENABLE		(1 << 0)
+ #define PWM_POLARITY		(1 << 4)
+ 
+@@ -80,7 +79,6 @@
+ 	val = readl(pc->base + PWM_CONTROL);
+ 
+ 	val &= ~(PWM_CONTROL_MASK << PWM_CONTROL_SHIFT(pwm->hwpwm));
+-	val |= PWM_MODE << PWM_CONTROL_SHIFT(pwm->hwpwm);
+ 
+ 	if (state->polarity == PWM_POLARITY_NORMAL)
+ 		val &= ~(PWM_POLARITY << PWM_CONTROL_SHIFT(pwm->hwpwm));

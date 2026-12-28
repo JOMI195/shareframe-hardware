@@ -50,4 +50,26 @@
 			};
 		};
 	};
+
+	/* The panel board's power pin (GPIO18) as PWM: the display app raises the supply slowly.
+	 * The app's step length assumes this clock. */
+	fragment@1 {
+		target = <&gpio>;
+		__overlay__ {
+			panel_power_pin: panel_power_pin {
+				brcm,pins = <18>;
+				brcm,function = <2>;     /* ALT5 */
+			};
+		};
+	};
+
+	fragment@2 {
+		target = <&pwm>;
+		__overlay__ {
+			pinctrl-names = "default";
+			pinctrl-0 = <&panel_power_pin>;
+			assigned-clock-rates = <50000000>;
+			status = "okay";
+		};
+	};
 };

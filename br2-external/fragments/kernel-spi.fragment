@@ -2,3 +2,6 @@ CONFIG_SPI=y
 CONFIG_SPI_BCM2835=y
 CONFIG_SPI_SPIDEV=y
 # CONFIG_SPI_BCM2835AUX is not set
+# The display app raises the panel board's supply through this.
+CONFIG_PWM=y
+CONFIG_PWM_BCM2835=y
