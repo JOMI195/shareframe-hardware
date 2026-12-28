@@ -5,4 +5,4 @@ device_tree=bcm2835-rpi-zero-w.dtb
 kernel=zImage
 initramfs initramfs.cpio.gz followkernel
 dtoverlay=spi0-spidev
-over_voltage=2
+gpio=18=op,dh
