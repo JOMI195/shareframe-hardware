@@ -122,6 +122,9 @@ check_disk() {
 			state=$(worse "$state" warn); detail="${detail:+$detail }$mp ${freep}% free"
 		fi
 	done
+	# Latched for the whole boot: what was read wrong stays wrong in the page cache.
+	[ "$(dmesg_new card 'squashfs error|f2fs-fs error|inconsistent node block|i/o error.*mmcblk0|mmcblk0.*i/o error')" -gt 0 ] && : > "$STATE_DIR/card_errors"
+	if [ -f "$STATE_DIR/card_errors" ]; then state=critical; detail="${detail:+$detail }SD card read errors"; fi
 	note_change disk "$state" "$detail"; echo "$state"
 }
 

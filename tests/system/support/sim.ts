@@ -89,6 +89,16 @@ export async function breakNextTrial() {
   await request('break-trial');
 }
 
+/** Makes the next trial boot hang while it opens /data; its trial guard then waits one minute, not ten. */
+export async function stickNextTrial() {
+  await request('stick-trial');
+}
+
+/** Before the next boot, the files called SIMLOST- on /data lose their folder's entries. */
+export async function loseFilesBeforeNextBoot() {
+  await request('lose-files');
+}
+
 /** Waits until the board answers on ssh and sim.sh has put its routers back after the boot. */
 export async function waitForBoard(timeout = 10 * 60_000) {
   await expect
@@ -158,13 +168,16 @@ const onBootPartition = async (options: string, cmd: string) =>
   (await onBoard(`mkdir -p /tmp/p1 && mount -t vfat -o ${options} /dev/mmcblk0p1 /tmp/p1 && { ${cmd}; sync; umount /tmp/p1; }`))
     .toString().trim();
 
-/** The CPU voltage lines in the committed and the trial boot settings. */
-export const cpuVoltage = async () => ({
-  config: await onBootPartition('ro', "sed -n 's/^over_voltage=//p' /tmp/p1/config.txt"),
-  tryboot: await onBootPartition('ro', "sed -n 's/^over_voltage=//p' /tmp/p1/tryboot.txt"),
+const managedLines = async (file: string) =>
+  onBootPartition('ro', `sed -n '/^over_voltage=/p;/^gpio=/p' /tmp/p1/${file}`);
+
+/** The power lines in the committed and the trial boot settings. */
+export const powerSettings = async () => ({
+  config: await managedLines('config.txt'),
+  tryboot: await managedLines('tryboot.txt'),
 });
 
-/** Puts the boot settings back to those of a card flashed before the setting existed. */
-export async function forgetCpuVoltage() {
-  await onBootPartition('rw', "sed -i '/^over_voltage=/d' /tmp/p1/config.txt /tmp/p1/tryboot.txt");
+/** Puts the boot settings back to those of 8.2.11, with the higher voltage. */
+export async function restoreOldPowerSettings() {
+  await onBootPartition('rw', "for f in /tmp/p1/config.txt /tmp/p1/tryboot.txt; do sed -i '/^over_voltage=/d;/^gpio=/d' $f; echo over_voltage=2 >> $f; done");
 }

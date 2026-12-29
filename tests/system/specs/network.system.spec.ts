@@ -1,3 +1,4 @@
+import type { APIRequestContext } from '@playwright/test';
 import { codeOn, onBoard, showsApSetup, showsDefault, showsImage, waitForPanel } from '@board/board';
 import { card, signIn } from '@board/fixtures';
 import { expect, noNetworkNextBoot, noNightMode, rebootCleanly, resetWorld, test, waitForWifi, wifiMode, world } from '../support/sim';
@@ -110,18 +111,24 @@ test('a changed router password is named as such and fixed by saving the network
   await waitForWifi(request, { mode: 'connected', ssid: 'home', internet: true });
 });
 
+// The server counts a connection that was cut silently until it times out, so the frame is asked.
+const serverLink = (request: APIRequestContext, up: boolean) =>
+  expect.poll(async () => (await wifiMode(request)).server_connected, {
+    message: `server link ${up ? 'up' : 'lost'}`, timeout: 3 * 60_000, intervals: [2000],
+  }).toBe(up);
+
 test('without internet the frame stays on its network and catches up once it is back', async ({ board, request, server }) => {
   await noNightMode(board);
-  await server.waitForFrame();
+  await serverLink(request, true);
   const tokens = (await server.state()).tokenRequests;
 
   await world('uplink', 'down');
   await waitForWifi(request, { mode: 'connected', ssid: 'home', internet: false });
-  await expect.poll(async () => (await wifiMode(request)).server_connected, { message: 'server link lost' }).toBe(false);
+  await serverLink(request, false);
 
   await world('uplink', 'up');
   await waitForWifi(request, { mode: 'connected', ssid: 'home', internet: true });
-  await server.waitForFrame();
+  await serverLink(request, true);
   expect((await server.state()).tokenRequests, 'the frame kept its token').toBe(tokens);
 
   const id = await server.sendPicture('gradient.jpg');

@@ -20,7 +20,7 @@ echo ", +" | sfdisk --no-reread --force -N 6 "$DISK"
 partx -u "$DISK"
 resize.f2fs "$PART" || {
 	echo "expand-data: resize.f2fs failed; fsck then retry once"
-	fsck.f2fs -f -y "$PART" >/dev/null 2>&1 || true
+	echo n | timeout -k 5 90 fsck.f2fs -f -y "$PART" >/dev/null 2>&1 || true
 	resize.f2fs "$PART"
 }
 echo "expand-data: done"

@@ -88,3 +88,20 @@ field() { jq -r ".$1" "$STATE_DIR/health.json"; }
 	health
 	assert_equal "$(field temp)" ok
 }
+
+@test "a card that returns wrong data is a critical disk fault until the next boot" {
+	echo '[  306.7] SQUASHFS error: Failed to read block 0x13efc28: -5' > "$T/dmesg"
+	health
+	assert_equal "$(field disk)/$(field overall)" critical/critical
+	assert_called 'shareframe-event disk ok -> critical'
+	: > "$T/dmesg"
+	echo '5000.00 50.00' > "$PROC/uptime"
+	health
+	assert_equal "$(field disk)" critical
+}
+
+@test "a normal boot log is no card fault" {
+	printf '%s\n' 'ramoops: uncorrectable error in header' 'F2FS-fs (mmcblk0p6): f2fs_recover_fsync_data: recovery fsync data, check_only: 0' > "$T/dmesg"
+	health
+	assert_equal "$(field disk)" ok
+}

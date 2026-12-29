@@ -117,10 +117,13 @@ saved_signal() {
 
 saved_in_reach() { [ -n "$(saved_signal)" ]; }
 
+# wpa_supplicant blocks a network that refused the password, at first for 10 s only.
+password_refused() { wpa_cli -i "$IFACE" list_networks 2>/dev/null | grep -q 'TEMP-DISABLED'; }
+
 # Why no saved network was joined, in the words the dashboard and the setup screen know.
 join_failure() {
 	if [ -z "$(known_ssids)" ]; then echo no_networks
-	elif wpa_cli -i "$IFACE" list_networks 2>/dev/null | grep -q 'TEMP-DISABLED'; then echo wrong_password
+	elif [ "$REFUSED" = 1 ] || password_refused; then echo wrong_password
 	elif ! saved_in_reach; then echo not_found
 	else echo not_joined
 	fi
@@ -196,10 +199,12 @@ wait_for_sta() {
 	FAILED_SIGNAL=
 	ATTEMPTS=1
 	LAST_STATE=
+	REFUSED=0
 	i=0
 	since=0
 	while [ "$i" -lt "$ASSOC_TIMEOUT" ]; do
 		have_assoc && break
+		password_refused && REFUSED=1
 		if [ "$since" -ge "$KICK_EVERY" ]; then
 			since=0
 			kick_join
@@ -214,6 +219,7 @@ wait_for_sta() {
 		return 1
 	fi
 
+	REFUSED=0
 	grace=$NO_ADDR_TIMEOUT
 	[ -e "$LEASED_FLAG" ] && grace=$DHCP_GRACE
 	i=0

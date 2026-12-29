@@ -1,8 +1,8 @@
 import { BoardApi, onBoard } from '@board/board';
 import { signIn } from '@board/fixtures';
 import {
-  bootedSlot, boots, breakNextTrial, cpuVoltage, expect, forgetCpuVoltage, installedVersion, lastBootRecord, pendingSlot, rebootCleanly,
-  resetWorld, test, waitForBoard, waitForWifi,
+  bootedSlot, boots, breakNextTrial, consoleLog, powerSettings, expect, restoreOldPowerSettings, installedVersion, lastBootRecord, pendingSlot, rebootCleanly,
+  resetWorld, stickNextTrial, test, waitForBoard, waitForWifi,
 } from '../support/sim';
 
 // A real bundle from `tests/system/sim.sh update bundle <version>`; `sim.sh test` builds it when missing.
@@ -81,7 +81,7 @@ test('a release that does not come up rolls back to the slot it came from', asyn
   const version = await installedVersion();
   expect(version).not.toBe(VERSION);
 
-  await forgetCpuVoltage();
+  await restoreOldPowerSettings();
   await breakNextTrial();
   await install(board, server);
   await waitForBoard();
@@ -93,21 +93,38 @@ test('a release that does not come up rolls back to the slot it came from', asyn
   expect(await bootedSlot()).toBe(slot);
   expect(await installedVersion()).toBe(version);
   await expect.poll(pendingSlot, { message: 'the failed slot is no longer pending' }).toBe('');
-  expect(await cpuVoltage()).toEqual({ config: '', tryboot: '2' });
+  expect(await powerSettings()).toEqual({ config: 'over_voltage=2', tryboot: '' });
+});
+
+test('a release that never gets the data partition open rolls back without anyone unplugging it', async ({ board, server }) => {
+  const slot = await bootedSlot();
+  const version = await installedVersion();
+
+  await stickNextTrial();
+  await install(board, server);
+  await waitForBoard();
+
+  expect((await boots()).slice(-2).map((b) => b.replace(/^boot \d+ /, ''))).toEqual([
+    `slot=${slot === 'A' ? 'B' : 'A'} from=tryboot.txt`,
+    `slot=${slot} from=config.txt`,
+  ]);
+  expect(await consoleLog()).toMatch(/trial-guard: slot [AB] never reached the commit gate/);
+  expect(await installedVersion()).toBe(version);
+  await expect.poll(pendingSlot, { message: 'the failed slot is no longer pending' }).toBe('');
 });
 
 test('a release installs into the other slot, boots once on trial and is committed', async ({ page, board, server }) => {
   const slot = await bootedSlot();
   const other = slot === 'A' ? 'B' : 'A';
 
-  await forgetCpuVoltage();
+  await restoreOldPowerSettings();
   await install(board, server);
   await waitForBoard();
   expect(await bootedSlot()).toBe(other);
   expect(await installedVersion()).toBe(VERSION);
   expect(await lastBootRecord()).toMatch(/unclean=0 reason=update/);
   await expect.poll(pendingSlot, { message: 'rauc-mark-good committed the slot', timeout: 10 * 60_000 }).toBe('');
-  expect(await cpuVoltage()).toEqual({ config: '2', tryboot: '2' });
+  expect(await powerSettings()).toEqual({ config: '', tryboot: '' });
   await expect
     .poll(async () => (await server.state()).heartbeats.at(-1), { message: 'heartbeat from the new release', timeout: 120_000 })
     .toMatchObject({ version: VERSION, boot_slot: other });
@@ -139,7 +156,7 @@ test('a release whose migration deletes the identity, the database and the Wi-Fi
   expect((await onBoard('test -e /data/shareframe/sim-break && echo still || echo ran')).toString().trim()).toBe('ran');
   await expect.poll(pendingSlot, { message: 'committed', timeout: 10 * 60_000 }).toBe('');
   expect(await installedVersion()).toBe(BROKEN);
-  expect(await cpuVoltage()).toEqual({ config: '2', tryboot: '2' });
+  expect(await powerSettings()).toEqual({ config: '', tryboot: '' });
   expect(JSON.parse((await onBoard('cat /data/shareframe/update-verify/last.json')).toString()))
     .toMatchObject({ secrets: 'restored', db: 'restored', wpa_supplicant: 'restored', result: 'ok', to_version: BROKEN });
 
@@ -153,5 +170,7 @@ test('a release whose migration deletes the identity, the database and the Wi-Fi
   expect((await onBoard('cat /data/wifi/wpa_supplicant.conf')).toString()).toContain('office');
   await onBoard('shareframe-wifi del office >/dev/null');
   await owner.login();
+  // The display starts up to 15 s after the dashboard, it waits for the Wi-Fi join.
+  await expect.poll(() => owner.slideshowStatus().then(() => true, () => false), { message: 'display answers', timeout: 60_000 }).toBe(true);
   await owner.post('/api/frame/slideshow/interval', { interval_seconds: 900 });
 });

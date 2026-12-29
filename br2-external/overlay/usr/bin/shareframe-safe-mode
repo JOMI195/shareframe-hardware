@@ -79,7 +79,7 @@ trip)
 	if [ "$reason" = display-crash ] || [ ! -f "$CLEARED" ]; then
 		: > "$RUN_DIR/safe-mode-clear"
 	fi
-	[ "$reason" = boot-loop ] && : > "$CLEARED"
+	[ "$reason" = boot-loop ] && write_durable "$CLEARED" 1
 	shareframe-event safe-mode "$3"
 	shareframe-led protected 2>/dev/null || true
 	;;

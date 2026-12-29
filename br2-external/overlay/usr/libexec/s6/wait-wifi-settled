@@ -1,0 +1,13 @@
+#!/bin/sh
+# Gate: keep the display's first refresh apart from the wifi join, both draw a lot of power.
+# Bounded: after TIMEOUT the display starts anyway.
+RUN_DIR="${RUN_DIR:-/run/shareframe}"
+TIMEOUT="${TIMEOUT:-15}"
+
+i=0
+while [ "$i" -lt "$TIMEOUT" ]; do
+	case "$(cat "$RUN_DIR/wifi-mode" 2>/dev/null)" in connected|ap) exit 0 ;; esac
+	sleep 1
+	i=$((i + 1))
+done
+exit 0

@@ -10,6 +10,9 @@ SCANDIR="${SCANDIR:-/run/service}"
 REMOTE_SAFE_MODE="${REMOTE_SAFE_MODE:-/data/shareframe/safe-mode-remote}"
 DASHBOARD_URL="${DASHBOARD_URL:-http://127.0.0.1/}"
 DEADLINE="${DEADLINE:-300}"   # seconds
+RUN_DIR="${RUN_DIR:-/run/shareframe}"
+
+mkdir -p "$RUN_DIR" && : > "$RUN_DIR/commit-gate"   # trial-guard stands down
 
 shareframe-slot trial || exit 0   # rauc-reconcile handles a pending slot that didn't boot
 booted=$(shareframe-slot booted)
